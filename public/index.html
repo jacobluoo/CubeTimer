@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cube Timer</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>Cube Timer</h1><nav><button id="tabTimer" class="on">Timer</button><button id="tabReview">Review</button></nav></header>
+
+<main id="timer">
+  <section class="bar">
+    <div><small>Scramble (white on top, green in front)</small><p id="scramble"></p></div>
+    <button id="newScramble">New scramble</button>
+  </section>
+  <div class="cols">
+    <section>
+      <div class="cam" id="cam"><video id="live" muted playsinline></video><canvas id="overlay"></canvas></div>
+      <div id="scanBox" hidden><i id="scanSwatch"></i><div><b id="scanAsk" role="status"></b><br><small id="scanHint"></small></div></div>
+      <p id="sight" role="status"></p>
+      <div class="row">
+        <button id="startCam">Turn on camera</button>
+        <select id="device" aria-label="Camera" hidden></select>
+        <button id="scan" class="primary" disabled>Scan cube</button>
+        <label class="btn">Analyse a video of this scramble<input id="file" type="file" accept="video/*" hidden></label>
+      </div>
+      <p id="status" role="status">Turn on the camera to begin.</p>
+    </section>
+    <section class="side">
+      <div id="clock">0.00</div>
+      <button id="go" class="primary" disabled>Start solve (Space)</button>
+      <h2>Scramble check</h2><p id="verdict" role="status"></p><div id="checks" class="checks"></div>
+      <div class="row"><button id="recheck" hidden>Check again</button><button id="useCube" hidden>Use my cube as it is</button></div>
+      <div id="compare" hidden><div class="grids"><div><div id="seenGrid" class="grid"></div><small>Camera sees</small></div><div><div id="wantGrid" class="grid"></div><small>Should be</small></div></div>
+      <small>Outlined stickers differ. If "camera sees" is not what is really on your cube, scan again.</small></div>
+      <small>✓ correct · • seen, not matching so far · ? not seen yet</small>
+    </section>
+  </div>
+</main>
+
+<main id="review" hidden>
+  <div class="row"><select id="solves" aria-label="Saved solves"></select><button id="export">Export data</button><button id="remove">Delete solve</button></div>
+  <p id="summary"></p>
+  <div class="cols">
+    <section><video id="playback" controls playsinline></video></section>
+    <section class="side"><canvas id="cube" width="340" height="340"></canvas><div id="stages"></div></section>
+  </div>
+  <section>
+    <h2>Turns <small>(click one to jump to it; ← → to step)</small></h2>
+    <div id="moves" class="moves"></div>
+    <div class="row">
+      <input id="edit" placeholder="R U' F2" aria-label="Moves" autocomplete="off">
+      <button id="insert">Insert at video time</button><button id="replace">Replace selected</button><button id="erase">Delete selected</button>
+      <button id="setAll">Replace all turns</button>
+    </div>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

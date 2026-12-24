@@ -1,0 +1,8 @@
+node_modules/
+*.log
+.env
+.DS_Store
+
+# Exported solves (webcam video and its data)
+/solve-*.webm
+/solve-*.json
