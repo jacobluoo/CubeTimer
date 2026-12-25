@@ -39,6 +39,10 @@
 
 <main id="review" hidden>
   <div class="row"><select id="solves" aria-label="Saved solves"></select><button id="export">Export data</button><button id="remove">Delete solve</button></div>
+  <div id="solveScrambleBox" hidden><small>Scramble for this solve (white on top, green in front)</small><p id="solveScramble"></p><p id="scrambleNote" class="bad" hidden>The cube did not match this scramble when you started, so this will not give the same position.</p></div>
+  <div class="tabs" id="versions" role="tablist" aria-label="Reader versions"></div>
+  <div class="row"><button id="runOne" class="primary">Run this version</button><button id="runAll">Run all three</button><button id="useThese">Use these turns</button><span id="readerStatus" role="status"></span></div>
+  <p id="about"></p>
   <p id="summary"></p>
   <div class="cols">
     <section><video id="playback" controls playsinline></video></section>
@@ -46,8 +50,9 @@
   </div>
   <section>
     <h2>Turns <small>(click one to jump to it; ← → to step)</small></h2>
+    <p id="gap" hidden></p>
     <div id="moves" class="moves"></div>
-    <div class="row">
+    <div class="row" id="editing">
       <input id="edit" placeholder="R U' F2" aria-label="Moves" autocomplete="off">
       <button id="insert">Insert at video time</button><button id="replace">Replace selected</button><button id="erase">Delete selected</button>
       <button id="setAll">Replace all turns</button>

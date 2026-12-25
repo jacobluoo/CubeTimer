@@ -234,7 +234,7 @@ async function analyseFile(file) {
 
 // ---------- review ----------
 const player = $('playback');
-let current, from, selected = -1, url;
+let current, from, selected = -1, url, view = 'saved'; // view: which version's turns are on screen
 const clock = () => player.currentTime + current.offset; // video position on the solve's clock
 async function openReview(id) {
   show('review');
@@ -242,20 +242,25 @@ async function openReview(id) {
   $('solves').replaceChildren(...list.map(s => new Option(`${new Date(s.id).toLocaleString()} — ${s.time.toFixed(2)} s`, s.id)));
   current = list.find(s => s.id === id) || list[0];
   for (const b of ['export', 'remove', 'insert', 'replace', 'erase', 'setAll']) $(b).disabled = !current;
+  $('solveScrambleBox').hidden = !current;
   if (url) URL.revokeObjectURL(url);
-  if (!current) { url = null; player.removeAttribute('src'); $('summary').textContent = 'No solves yet.'; $('moves').replaceChildren(); $('stages').replaceChildren(); draw($('cube').getContext('2d'), solved()); return; }
+  if (!current) { url = null; player.removeAttribute('src'); view = 'saved'; showTabs(); $('summary').textContent = 'No solves yet.'; $('moves').replaceChildren(); $('stages').replaceChildren(); draw($('cube').getContext('2d'), solved()); return; }
   $('solves').value = current.id; from = current.startState || applyAll(solved(), parse(current.scramble)); selected = -1;
+  $('solveScramble').textContent = current.scramble;
+  // Different when the solve began with "use my cube as it is".
+  $('scrambleNote').hidden = applyAll(solved(), parse(current.scramble)).join() === Array.from(from).join();
   url = URL.createObjectURL(current.video); player.src = url;
   // Recorded WebM has no duration until the end has been visited; without it seeking fails.
   player.onloadedmetadata = () => { if (player.duration === Infinity) { player.currentTime = 1e7; player.ontimeupdate = () => { player.ontimeupdate = null; player.currentTime = 0; }; } };
   refresh();
 }
 function refresh() {
-  const ms = current.moves, names = ms.map(m => m.move), ok = isSolved(applyAll(from, names)), d = current.detected;
+  showTabs();
+  const ms = shown(), names = ms.map(m => m.move), ok = isSolved(applyAll(from, names)), d = current.detected;
   $('summary').textContent = `${current.time.toFixed(2)} s · ${ms.length} turns · ${(ms.length / current.time).toFixed(1)} turns/s · `
     + (current.sawSolved ? 'camera saw the cube solved' : 'camera did not confirm the solve') + ' · '
     + (ok ? 'these turns solve the scramble' : 'these turns do NOT solve the scramble yet, so some are wrong or missing')
-    + ` · automatic tracking fit ${Math.round(d.agreement * 100)}% of ${current.sightings.length} face readings`;
+    + (view === 'saved' ? ` · live tracking fit ${Math.round(d.agreement * 100)}% of ${current.sightings.length} face readings` : '');
   $('moves').replaceChildren(...ms.map((m, i) => {
     const b = document.createElement('button');
     b.textContent = m.move; b.title = `${m.t.toFixed(2)} s${m.guessed ? ' (guessed)' : ''}`; b.onclick = () => select(i); return b;
@@ -265,12 +270,12 @@ function refresh() {
   paint();
 }
 function select(i) {
-  selected = Math.max(-1, Math.min(current.moves.length - 1, i)); player.pause();
-  player.currentTime = selected < 0 ? 0 : Math.max(0, current.moves[selected].t + 0.001 - current.offset); paint();
+  selected = Math.max(-1, Math.min(shown().length - 1, i)); player.pause();
+  player.currentTime = selected < 0 ? 0 : Math.max(0, shown()[selected].t + 0.001 - current.offset); paint();
 }
 function paint() {
   if (!current) return;
-  const t = selected >= 0 ? current.moves[selected].t : clock(), ms = current.moves;
+  const t = selected >= 0 ? shown()[selected].t : clock(), ms = shown();
   let s = from, turning;
   ms.forEach((m, i) => {
     const p = (t - m.t) / 0.12 + 1; // animate the 0.12 s leading up to each turn
@@ -282,9 +287,10 @@ function paint() {
 }
 (function loop() { if (!$('review').hidden && !player.paused) { selected = -1; paint(); } requestAnimationFrame(loop); })();
 player.onseeked = paint;
-player.onseeking = () => { if (current && selected >= 0 && Math.abs(player.currentTime - Math.max(0, current.moves[selected].t - current.offset)) > 0.05) selected = -1; };
+player.onseeking = () => { if (current && selected >= 0 && Math.abs(player.currentTime - Math.max(0, shown()[selected].t - current.offset)) > 0.05) selected = -1; };
 
 async function change(fn) {
+  if (view !== 'saved') return;
   let typed = [];
   try { typed = parse($('edit').value); } catch (e) { $('summary').textContent = e.message; return; }
   const next = fn([...current.moves], typed);
@@ -307,6 +313,63 @@ let armed = 0; // second click within 3 s confirms
 $('remove').onclick = async () => {
   if (Date.now() - armed > 3000) { armed = Date.now(); $('remove').textContent = 'Click again to delete'; setTimeout(() => { $('remove').textContent = 'Delete solve'; }, 3000); return; }
   armed = 0; await store.remove(current.id); openReview();
+};
+
+// ---------- reader versions: run on this computer, in the local server ----------
+const VERSIONS = {
+  saved: ['Saved turns', 'The turns kept with this solve. You can edit them here.'],
+  step: ['Step by step', 'Turns a simulated cube along with yours: tries each possible turn, compares it with what the camera sees, keeps the best and carries on.'],
+  model: ['Trained model', 'A model trained on simulated cubes reads the colours, then a search works from the scramble and from the solved cube.'],
+  fit: ['3D fit', 'Fits a 3D cube to every frame, reads whichever pieces are visible, then searches from both ends.'],
+};
+let reading = false;
+const readings = () => ({ ...(current?.reading ? { fit: current.reading } : {}), ...current?.readings }); // `reading` is from an older page
+const shown = () => (view === 'saved' ? current.moves : readings()[view]?.moves || []);
+function showTabs() {
+  const all = readings(), r = all[view], ran = view !== 'saved' && r;
+  $('versions').replaceChildren(...Object.entries(VERSIONS).map(([id, [name]]) => {
+    const b = document.createElement('button'), s = document.createElement('small'), x = all[id]; b.textContent = name; b.className = id === view ? 'on' : ''; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', id === view); b.disabled = !current;
+    s.textContent = !current ? '' : id === 'saved' ? `${current.moves.length} turns` : !x ? 'not run yet' : x.error ? 'failed' : !x.moves.length ? 'found nothing' : x.joined ? `✓ full solve, ${x.moves.length} turns` : `${x.moves.length} turns, with a gap`;
+    b.append(s); b.onclick = () => { view = id; selected = -1; refresh(); }; return b;
+  }));
+  $('about').textContent = VERSIONS[view][1] + (ran && r.took ? ` Took ${r.took} s.` : '') + (view === 'saved' ? '' : ' Some turns may be wrong.');
+  $('editing').hidden = view !== 'saved'; $('runOne').hidden = view === 'saved'; $('useThese').hidden = !(ran && r.moves?.length);
+  $('runOne').disabled = $('runAll').disabled = reading || !current;
+  const g = $('gap'); g.hidden = !ran || (r.joined && !r.error);
+  if (!g.hidden) g.textContent = r.error ? `This version failed: ${r.error}` : !r.moves.length ? 'This version could not find any turns in this video.' : `Not worked out: ${r.startTo.toFixed(1)} s to ${r.endFrom.toFixed(1)} s. The 3D cube is wrong after that gap, because turns are missing.`;
+}
+async function runVersions(ids) {
+  if (reading || !current) return;
+  const solve = current, note = t => { $('readerStatus').textContent = t; }, shift = m => ({ ...m, t: m.t + solve.offset }); reading = true; showTabs();
+  try {
+    note('Sending the video to the reader on this computer…');
+    const r = await fetch(`/reader?versions=${ids}`, { method: 'POST', headers: { 'X-Start-State': Array.from(from).join('') }, body: solve.video });
+    if (!r.ok) throw new Error(await r.text());
+    for (const have = new Set(); ;) {
+      await new Promise(ok => setTimeout(ok, 1000));
+      const j = await (await fetch('/reader')).json();
+      for (const [id, q] of Object.entries(j.results || {})) {
+        if (have.has(id) || q.took === undefined) continue;
+        have.add(id);
+        const done = q.error ? q : { ...q, moves: q.moves.map(shift), start: q.start.map(shift), end: q.end.map(shift), startTo: q.startTo + solve.offset, endFrom: q.endFrom + solve.offset };
+        // Edits made while this was running must survive, so add the result to the newest copy.
+        const now = current?.id === solve.id ? current : (await store.all()).find(s => s.id === solve.id);
+        if (!now) throw new Error('that solve was deleted');
+        now.readings = { ...now.readings, [id]: done }; await store.save(now);
+        if (now === current) { if (view === id) refresh(); else showTabs(); }
+      }
+      if (j.error) throw new Error(j.error);
+      if (j.done) break;
+      note(`${j.current ? VERSIONS[j.current][0] + ': ' : ''}${j.stage}… ${Math.floor(j.seconds / 60)}:${String(j.seconds % 60).padStart(2, '0')} so far. Keep this page open.`);
+    }
+    note('Finished.');
+  } catch (e) { note(`The reader stopped: ${e.message}`); } finally { reading = false; showTabs(); }
+}
+$('runOne').onclick = () => runVersions([view]);
+$('runAll').onclick = () => runVersions(['step', 'model', 'fit']);
+$('useThese').onclick = async () => { // the saved turns may hold edits, so ask for a second click
+  if ($('useThese').dataset.armed !== view) { $('useThese').dataset.armed = view; $('useThese').textContent = 'Click again to replace your saved turns'; setTimeout(() => { delete $('useThese').dataset.armed; $('useThese').textContent = 'Use these turns'; }, 3000); return; }
+  current.moves = shown().map(m => ({ ...m })); view = 'saved'; selected = -1; await store.save(current); refresh();
 };
 
 // ---------- wiring ----------
@@ -337,7 +400,7 @@ document.addEventListener('keydown', e => {
     if (e.code === 'Escape' && mode === 'scanning') $('scan').click();
   } else if (current && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
     e.preventDefault();
-    const at = selected >= 0 ? selected : current.moves.findLastIndex(m => m.t <= clock());
+    const at = selected >= 0 ? selected : shown().findLastIndex(m => m.t <= clock());
     select(at + (e.code === 'ArrowRight' ? 1 : -1));
   }
 });

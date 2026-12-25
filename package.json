@@ -2,5 +2,11 @@
   "name": "cube-timer",
   "private": true,
   "type": "module",
-  "scripts": { "start": "node server.js", "test": "node --test --test-concurrency=6" }
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test --test-concurrency=6"
+  },
+  "dependencies": {
+    "onnxruntime-node": "^1.31.1"
+  }
 }
