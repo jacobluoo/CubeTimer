@@ -14,6 +14,7 @@ export default async function run({ frames, work, start, stage }) {
   stage('Reading the stickers with the trained model'); await script('model/look.mjs', dirs, `out=${raw}`, `sizes=${SIZES}`, 'threads=4');
   stage('Working out the turns'); await script('model/search.mjs', dirs, solve, `raw=${raw}`, `variants=${SIZES.split(',').length}`, `out=${out}`);
   const r = JSON.parse(readFileSync(out)), t0 = JSON.parse(readFileSync(path.join(frames, 'times.json')));
-  return r.joined ? { joined: true, moves: r.moves, start: r.moves.filter(m => m.t <= r.meet), end: r.moves.filter(m => m.t > r.meet), startTo: r.meet, endFrom: r.meet }
-    : { joined: false, moves: r.moves, start: r.start, end: r.end, startTo: r.startTo ?? t0[0], endFrom: r.endFrom ?? t0.at(-1) };
+  const { seen } = r;
+  return r.joined ? { joined: true, seen, moves: r.moves, start: r.moves.filter(m => m.t <= r.meet), end: r.moves.filter(m => m.t > r.meet), startTo: r.meet, endFrom: r.meet }
+    : { joined: false, seen, moves: r.moves, start: r.start, end: r.end, startTo: r.startTo ?? t0[0], endFrom: r.endFrom ?? t0.at(-1) };
 }

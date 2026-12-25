@@ -27,4 +27,5 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 #cube { width: 100%; max-width: 340px; } table { width: 100%; border-collapse: collapse; } td, th { text-align: right; padding: 4px; } td:first-child, th:first-child { text-align: left; }
 #scanBox { display: flex; gap: 14px; align-items: center; background: #1d3a6b; border-radius: 10px; padding: 12px; margin-bottom: 10px; font-size: 1.15rem; } #scanSwatch { width: 44px; height: 44px; border-radius: 8px; flex: none; }
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 10px; border-bottom: 1px solid #3b414d; } .tabs button { border-radius: 8px 8px 0 0; border-bottom: 0; text-align: left; } .tabs button small { display: block; } .tabs .on { background: #1d3a6b; border-color: #7db1ff; }
+.moves [data-spin="true"] { border-style: dashed; color: #a3a9b5; } #side { color: #a3a9b5; font-size: .9rem; margin: 4px 0 10px; }
 #about { color: #a3a9b5; margin: 10px 0; } #gap { color: #e0a63a; margin: 0 0 8px; }

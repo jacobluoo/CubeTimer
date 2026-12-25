@@ -5,7 +5,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { times } from '../frames.mjs';
 import { solved } from '../../public/cube.js';
 import { DEFAULTS, join, pass, plan } from './decode.mjs';
-import { readings } from './readings.mjs';
+import { orientations, readings } from './readings.mjs';
 
 const [file, ...rest] = isMainThread ? process.argv.slice(2) : workerData, opt = Object.fromEntries(rest.map(a => [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)]));
 const buf = readFileSync(opt.raw), raw = new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length));
@@ -23,5 +23,5 @@ else {
   }
   await back.terminate();
   if (!best) throw new Error('no cube could be read in this video');
-  writeFileSync(opt.out, JSON.stringify(best));
+  writeFileSync(opt.out, JSON.stringify({ ...best, seen: orientations(raw, times, +opt.variants) }));
 }

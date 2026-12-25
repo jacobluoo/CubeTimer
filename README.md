@@ -57,6 +57,7 @@ video and a `.json` file; allow multiple downloads if the browser asks.
 | `public/decoder.js` | Works out the turns from the face readings |
 | `public/decoder.worker.js` | Runs the decoder in the background |
 | `public/render.js` | Draws the 3D cube |
+| `public/held.js` | Puts rotations, slices and wide turns back, so Review shows the cube as you held it |
 | `public/store.js` | Saves solves in the browser (IndexedDB) |
 | `public/app.js` | Timer, recording and review screens |
 | `server.js` | Small local web server |
@@ -121,13 +122,13 @@ were wrong. That solve was recorded before **Scan cube** existed.
 
 ### Limits of the approach
 
-- Whole-cube rotations are not shown, and slice turns appear as two face turns (M becomes R and L').
+- Whole-cube rotations and slices are only known after the Trained model reader has run on a solve.
 - When opposite faces turn together (R L or L R), the order cannot be known.
 
 ## Reader versions
 
 In **Review**, each version has its own tab. **Run this version** runs one, **Run all three** runs them one
-after another on the same frames, and **Use these turns** copies a result into the saved turns. They run in
+after another on the same frames, **Cancel** stops a run (versions already finished are kept), and **Use these turns** copies a result into the saved turns. They run in
 the local server (`reader/read.mjs`), need Chrome or Edge, and delete the saved frames when they finish.
 Nothing leaves this computer.
 
@@ -155,8 +156,21 @@ turns, so these are the checks (the two partial versions also vary from run to r
   It can also miss a turn early on, so treat it as an experiment.
 
 **Limits.** Some settings of every version were chosen using these same videos, so other people, cubes and
-cameras may do worse. Slice turns are written as two face turns (`M2` becomes `L2 R2`), whole-cube rotations
-are not listed, `L` and `R` done together can be in either order, and turn times are approximate.
+cameras may do worse. `L` and `R` done together can be in either order, and turn times are approximate.
+
+### Seeing the cube from your side
+
+The trained model also estimates how the whole cube is turned in each frame. `public/held.js` turns that into the
+24 ways of holding a cube, seen by someone facing the camera, and rewrites the turns the way they were made:
+`x y z` rotations, `M E S` slices and wide turns such as `Fw`. One search weighs the frames and the turns
+together, so a short misreading is ignored but a quick `M2` is kept. The replay cube follows the same hold and
+tilts the way the real one did.
+Run Trained model once and every tab of that solve uses it.
+
+The turns still do exactly the same thing to the cube. On the three real solves the last layers came out as well-known
+algorithms (T, U and H permutations, `Fw R U R' U' Fw'`), which the code knows nothing about. Rotations earlier
+in a solve are less certain: `R U' R' y` and `R Dw' F'` can look alike, and small changes in the settings move
+some of them. The cost of each kind of turn was chosen on these same solves. The person must face the camera.
 
 To try a version from the command line:
 
@@ -171,7 +185,7 @@ Frames saved this way are pictures from your webcam and are kept until you delet
 
 1. Check the Trained model reader against a solve with written-down turns, and on more solves.
 2. Run it automatically after each solve.
-3. Show slices and rotations the way they were made.
+3. Check the rotations against a solve where they were written down.
 
 ## Credits
 
