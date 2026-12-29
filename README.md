@@ -56,6 +56,7 @@ video and a `.json` file; allow multiple downloads if the browser asks.
 | `public/steps.js` | Splits a solve into cross, pairs and last-layer algorithms, and names them |
 | `public/vision.js` | Finds cube faces in a frame and reads their colours |
 | `public/scan.js` | Learns the six colours by sorting all 54 pieces into groups of nine |
+| `public/cross.js` | Finds the shortest cross |
 | `public/check.js` | Compares the cube with the scramble and explains differences |
 | `public/decoder.js` | Works out the turns from the face readings |
 | `public/decoder.worker.js` | Runs the decoder in the background |
@@ -215,6 +216,17 @@ first turn if that was 0.3 s or more. Turn times are approximate, so pauses are 
 - **Names:** all 21 PLLs, and the OLLs on the Learn tab. Other OLLs just say "OLL".
 
 The rules are in `public/steps.js`.
+
+### Shorter crosses
+
+Under your cross, Review shows the shortest one of the same colour if yours took more turns, and how to hold the cube for it. **Try it** shows it on the 3D cube; ← → step through it.
+
+- It is written for the way you held the cube when you began. If your cross was not on the bottom then, a rotation comes first.
+- There are often several shortest crosses. The one shown is the easiest to turn by a simple rule: it avoids `B`, `D` and half turns.
+- It is for the colour you solved, and looks at the cross only, not at how easy the first pair is afterwards.
+- A half turn counts as one turn. So does a slice such as `M` in your own count, but suggestions never use slices.
+
+It is worked out in the browser by `public/cross.js`, which knows how far every possible cross is from solved.
 
 ## Reader versions
 

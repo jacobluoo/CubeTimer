@@ -146,7 +146,7 @@ function apart(states, turns, colour, { phase, from, to }) {
 
 /**
  * start: the state before the solve; moves: names of the turns. Returns null if the turns do not solve the cube, or
- * [{ phase, name, from, to, turns }]. The step runs from before turn `from` to before turn `to`; 3.5 is halfway through turn 3.
+ * [{ phase, name, colour, from, to, turns }]. colour: of the cross. The step runs from before turn `from` to before turn `to`; 3.5 is halfway through turn 3.
  * turns: [{ move, i, half, unseen }], where i is the turn's place in moves. half: 1 or 2 for a turn shared by two steps.
  * unseen: a turn that the next step took back at once, so that neither is in moves. A step with no turns was skipped.
  */
@@ -163,5 +163,5 @@ export function steps(start, moves) {
     turns = next; states = run(start, turns); list = split(states, turns, colour);
   }
   const place = p => { const t = turns.slice(0, p).findLast(m => !m.unseen); return !t ? 0 : t.half === 1 ? t.i + 0.5 : t.i + 1; };
-  return list.map(({ phase, name, from, to }) => ({ phase, name, from: place(from), to: place(to), turns: turns.slice(from, to) }));
+  return list.map(({ phase, name, from, to }) => ({ phase, name, colour, from: place(from), to: place(to), turns: turns.slice(from, to) }));
 }

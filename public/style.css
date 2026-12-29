@@ -28,8 +28,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .moves .past { background: #1d3a6b; } .moves .now { background: #2563eb; } .moves .guess { border-style: dashed; border-color: #e0a63a; }
 .phase { margin-bottom: 14px; } .phase h3 { display: flex; gap: 12px; align-items: baseline; font-size: 1rem; margin: 0 0 4px; padding-bottom: 4px; border-bottom: 1px solid #3b414d; } .phase h3 small { font-weight: 400; }
 .step { display: grid; grid-template-columns: 84px 130px minmax(0, 1fr) 190px; gap: 12px; align-items: center; padding: 5px 6px; border-radius: 8px; } .step.here { background: #1d2430; }
-.step .jump { font-variant-numeric: tabular-nums; color: #7db1ff; padding: 5px 8px; } .step .moves { margin: 0; } .step .unseen { font-family: ui-monospace, monospace; padding: 6px 4px; color: #a3a9b5; opacity: .6; text-decoration: line-through; } .step > small { text-align: right; font-variant-numeric: tabular-nums; }
-@media (max-width: 760px) { .step { grid-template-columns: 84px 1fr; } .step .moves, .step > small { grid-column: 1 / -1; text-align: left; } }
+.step .jump { font-variant-numeric: tabular-nums; color: #7db1ff; padding: 5px 8px; } .step .moves { margin: 0; } .step.hint { color: #86efac; } .step.hint small { color: inherit; } .step.hint .hold { grid-column: 3 / -1; text-align: left; margin-top: -8px; color: #a3a9b5; } p.hint { color: #86efac; margin: 4px 6px; font-size: .9rem; } .step .spin { font-family: ui-monospace, monospace; padding: 6px 9px; color: #a3a9b5; }
+.step .unseen { font-family: ui-monospace, monospace; padding: 6px 4px; color: #a3a9b5; opacity: .6; text-decoration: line-through; } .step > small { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .step { grid-template-columns: 84px 1fr; } .step .moves, .step > small, .step.hint .hold { grid-column: 1 / -1; text-align: left; } }
 #cube { width: 100%; max-width: 340px; } table { width: 100%; border-collapse: collapse; } td, th { text-align: right; padding: 4px; } td:first-child, th:first-child { text-align: left; }
 #scanBox { display: flex; gap: 14px; align-items: center; background: #1d3a6b; border-radius: 10px; padding: 12px; margin-bottom: 10px; font-size: 1.15rem; } #scanSwatch { width: 44px; height: 44px; border-radius: 8px; flex: none; }
 
