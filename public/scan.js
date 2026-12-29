@@ -26,6 +26,10 @@ export function sortColours(faces) {
 }
 const mid = list => [0, 1, 2].map(i => { const v = list.map(p => p[i]).sort((a, b) => a - b); return v[v.length >> 1]; });
 
+/** The colours to use after a scan. seen[i]: colour of the i-th face shown, names[i]: which colour that is. Only a scan that
+ *  fits the scramble proves that the faces were shown in the right order; after any other the old ones stay. */
+export function coloursAfter(ok, old, seen, names) { if (!ok) return old; const out = []; names.forEach((name, i) => { out[name] = seen[i]; }); return out; }
+
 /** Collects one steady reading of each face, in the order white, red, green, yellow, orange, blue. */
 export class Scan {
   constructor(steady = 10) { this.steady = steady; this.faces = []; this.last = null; this.count = 0; this.same = -1; }

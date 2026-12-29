@@ -4,7 +4,8 @@ A Rubik's cube (3x3) timer that watches you solve through a camera, works out th
 and lets you replay and correct them afterwards. It needs no smart cube.
 
 > **Status: prototype.** The timer, scramble check, recording and review screen work in automated
-> tests. Live turn tracking **does not work on real solves**, but after a solve the **Trained model**
+> tests. Live turn tracking without the model **does not work on real solves**, and [live reading](#live-reading) with the
+> model has only been tried on a simulated cube. After a solve, the **Trained model**
 > reader in Review has recovered all three real solves tried so far (see [Reader versions](#reader-versions)).
 
 ## How a solve works
@@ -13,8 +14,9 @@ and lets you replay and correct them afterwards. It needs no smart cube.
 2. **Scan cube:** show each face to the camera. This learns your cube's colours in the current light
    and checks the scramble. If it doesn't match, the app tries to say why: a wrong turn, a wrong
    starting position, or misread colours.
-3. **Solve:** press Space to start. The clock stops when the camera sees the cube solved, or when you
-   press Space again.
+   With [hands-free](#hands-free) timing you can skip this step.
+3. **Solve:** press Space to start, or just make the first turn. The clock stops when the camera sees the cube solved, or when you
+   press Space again. After Space the camera looks for one more second, to note that the cube was solved; your time does not change.
 4. **Review:** watch the video beside a 3D cube, step through the turns, and fix any that are wrong.
    If the turns solve the scramble, you also get cross / F2L / OLL / PLL times. The solve's scramble is
    shown at the top, so you can recreate it.
@@ -62,6 +64,8 @@ video and a `.json` file; allow multiple downloads if the browser asks.
 | `public/app.js` | Timer, recording and review screens |
 | `server.js` | Small local web server |
 | `public/learn.js`, `public/algs.js` | The Learn tab and its algorithms |
+| `public/turns.js` | Decides which turns a solve keeps: the model's, unless you edited them |
+| `public/live.js`, `reader/live/` | Reads the solve with the trained model while it happens (see [Live reading](#live-reading)) |
 | `reader/` | Three ways of working out the turns after a solve (see [Reader versions](#reader-versions)) |
 
 **Finding faces (live).** No trained model is used. One method finds sticker shapes by their edges, which
@@ -76,9 +80,12 @@ a sequence that fits what the camera saw and ends solved. This happens after the
 ```
 npm test                     # unit tests and simulated solves
 node test-support/e2e.mjs    # the real app in a headless browser with a simulated cube
+node test-support/e2e.mjs old    # the same without the live trained model
+node test-support/e2e.mjs video  # the live reader fails and Review reads the video by itself
+node test-support/e2e.mjs hands  # hands-free: scramble, inspection and solve without a key press
 ```
 
-The second command needs the server running. `test-support/` also holds the simulated camera, a crop
+The last four commands need the server running. `test-support/` also holds the simulated camera, a crop
 from a real webcam picture, and small scripts for measuring accuracy.
 
 ## Current state
@@ -116,7 +123,7 @@ were wrong. That solve was recorded before **Scan cube** existed.
 
 | Problem | Fix |
 |---|---|
-| Yellow read as green, because the webcam adds a blue-green tint | **Scan cube** learns the colours from the cube itself |
+| Yellow read as green, because the webcam adds a blue-green tint | Lime is turned into yellow before anything reads the picture (`trueYellow` in `public/vision.js`). **Scan cube** also learns the colours from the cube itself |
 | Correct scrambles marked wrong, from faces seen while still scrambling | Old readings are cleared when the cube changes |
 | One misread piece failed the whole scramble check | Up to three misread pieces are allowed |
 | Blue logo on the white centre confused the finder | The middle of the centre piece is ignored |
@@ -143,12 +150,62 @@ as small pictures and readings, not videos. Delete that folder to start over.
 exactly from movement alone. Matching turns to video was tested on the last algorithms of three real solves, played
 backwards. Nobody has made real recordings yet, so whether it helps on real solves is unknown.
 
+## Live reading
+
+With the model files in place, the trained model follows the solve while you do it. The page sends about 30 small pictures
+a second to the local server, which reads them, stops the clock when the cube is solved, and works out all turns
+as soon as you stop. There is no video to read afterwards. The pictures stay in memory and are not saved.
+
+- **Graphics card:** used on Windows (DirectML, first card), if it takes at most 30 ms per frame. Otherwise the processor is used.
+  The line under the camera says which one it is. On a Radeon RX 9060 XT everything together takes about 18 ms per frame.
+- **Stopping the clock:** needs three faces in view for a few frames, each in one colour. With a strong tint it can be up to
+  about a second late, or miss it; Space always works.
+- **Games or recorders** that use the graphics card slow the reader down. Frames then wait their turn, so the clock stops later,
+  but the time shown is still when the cube was first seen solved.
+- **Without the model files**, or if the live reader fails, the older tracking is used and Review can still read the video.
+
+**Tested on a simulated cube only:** a 90-turn, 27 s solve was read exactly, with the turns ready 4 s after the end. In 865
+views of unsolved cubes the clock rule never fired. Fingers, blur and real light have not been tried.
+
+### Cube detection setting
+
+**Cube detection** under the camera sets how sure the trained model must be that it sees a cube, so that hands, keyboards or
+tiles are not taken for one. A green box shows what it takes for the cube.
+
+- **Strict** ignores the most. **Normal** is the default. **Loose** is for when your real cube is not found.
+- It applies to hands-free (until the clock starts) and to **Scan cube**, where a face must also lie on the cube the model found.
+  During the solve the model is always forgiving, because hands cover the cube then.
+- Without the model files, faces are found by shape alone, and hands or grids can still be mistaken for a cube.
+
+The levels were chosen from varied copies of 7 photos of hands, 13 of grids and 2 of cubes, and from drawn cubes.
+
+### Hands-free
+
+On by default when the model files are in place; switch it off with the checkbox under the camera. No key is needed:
+
+1. Hold a **solved** cube up to the camera, white on top and green in front, and scramble it there. Turns are ticked off as you
+   make them, and a wrong turn is named with how to undo it. A cube scrambled beforehand also works: show all six sides.
+2. When the app says **Ready**, inspect as long as you like. Turning the whole cube does not start the clock,
+   however fast; only turning a face does.
+3. The clock starts on your first face turn. If you open with a middle layer (`M`, `E`, `S`), it starts on the next face turn, but counts from the middle layer. It appears a moment late, but counts from when the turn began.
+4. It stops when the cube is solved. If it noticed late, the time is set back to the first frame that shows the solved cube.
+
+**Esc** cancels a solve that started too early. **Space** still starts and stops by hand. The model runs all the time while the Timer
+tab is open with this on, so switch it off if you need the graphics card for something else.
+
+**Tested on simulated cubes only.** In the page test the saved time was within 0.1 s. Ten simulated minutes of inspection with misread
+stickers gave no false start. One face misread for a moment (glare, a finger) does not start the clock: two faces must show the
+turn. If only one face is in view, the clock starts about 2 s late. Counting from the first turn gives slightly shorter times than a competition timer, which starts
+when the hands leave it. The rules are in `reader/live/follow.mjs`.
+
 ## Reader versions
 
-In **Review**, each version has its own tab. **Run this version** runs one, **Run all three** runs them one
-after another on the same frames, **Cancel** stops a run (versions already finished are kept), and **Use these turns** copies a result into the saved turns. They run in
-the local server (`reader/read.mjs`), need Chrome or Edge, and delete the saved frames when they finish.
-Nothing leaves this computer.
+**The app only uses the Trained model.** After a solve, Review opens with its turns and nothing has to be started. If it could not follow
+the solve live, or the solve came from a video file, it reads the video by itself, which takes about a minute; **Cancel** stops that and **Work out the turns**
+starts it again. Turns you edited are never replaced, and **Undo my edits** goes back to what the model read. All of it runs in the
+local server (`reader/read.mjs`), needs Chrome or Edge, and deletes the saved frames when it finishes. Nothing leaves this computer.
+
+The other two were earlier attempts. They are no longer in the app, but their code is still in `reader/` and runs from the command line.
 
 | Version | How it works |
 |---|---|
@@ -183,7 +240,7 @@ The trained model also estimates how the whole cube is turned in each frame. `pu
 `x y z` rotations, `M E S` slices and wide turns such as `Fw`. One search weighs the frames and the turns
 together, so a short misreading is ignored but a quick `M2` is kept. The replay cube follows the same hold and
 tilts the way the real one did.
-Run Trained model once and every tab of that solve uses it.
+Review uses it for every solve that the model has read.
 
 The turns still do exactly the same thing to the cube. On the three real solves the last layers came out as well-known
 algorithms (T, U and H permutations, `Fw R U R' U' Fw'`), which the code knows nothing about. Rotations earlier
@@ -202,7 +259,7 @@ Frames saved this way are pictures from your webcam and are kept until you delet
 ## Next steps
 
 1. Check the Trained model reader against a solve with written-down turns, and on more solves.
-2. Run it automatically after each solve.
+2. Try hands-free timing on real solves: does the clock start and stop by itself, and never too early?
 3. Check the rotations against a solve where they were written down.
 
 ## Credits

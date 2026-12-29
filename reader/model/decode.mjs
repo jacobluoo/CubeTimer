@@ -8,7 +8,7 @@
 import { FACE_MOVES, MOVES, solved } from '../../public/cube.js';
 
 export const DEFAULTS = { beam: 1000, deep: 64, cost: 1.8, slice: 2.2, misread: 0.5, correlation: 0.3, fresh: 0.5, minTurn: 0.07, bridge: 6 };
-const ROT = [[0, 1, 2, 3, 4, 5, 6, 7, 8], [6, 3, 0, 7, 4, 1, 8, 5, 2], [8, 7, 6, 5, 4, 3, 2, 1, 0], [2, 5, 8, 1, 4, 7, 0, 3, 6]];
+export const ROT = [[0, 1, 2, 3, 4, 5, 6, 7, 8], [6, 3, 0, 7, 4, 1, 8, 5, 2], [8, 7, 6, 5, 4, 3, 2, 1, 0], [2, 5, 8, 1, 4, 7, 0, 3, 6]];
 const SLOTS = 16384, memory = Array.from({ length: 6 }, () => ({ key: new Int32Array(SLOTS), val: new Float64Array(SLOTS) }));
 
 /** One face read: centre colour, 9 cells of 6 probabilities (null: hidden). `order`: how surely the cells come in our order. */

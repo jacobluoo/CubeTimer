@@ -5,8 +5,8 @@ export const DIR=process.env.CUBE_READER_DIR||path.join(tmpdir(),'cube-reader');
 export const FRAMES_DIR=process.env.CUBE_READER_FRAMES||DIR;
 import { deflateSync } from 'node:zlib'; import { openSync, readSync, readFileSync, writeFileSync } from 'node:fs';
 export const W=640,H=360,times=JSON.parse(readFileSync(path.join(FRAMES_DIR,'times.json')));
-const fd=openSync(path.join(FRAMES_DIR,'frames.rgba'));
-export function frame(i){const b=new Uint8Array(W*H*4);readSync(fd,b,0,b.length,i*b.length);return b;}
+let fd; // opened when first needed: after a live solve there are times but no frames
+export function frame(i){fd??=openSync(path.join(FRAMES_DIR,'frames.rgba'));const b=new Uint8Array(W*H*4);readSync(fd,b,0,b.length,i*b.length);return b;}
 const T=new Uint32Array(256).map((_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0;});
 const crc=b=>{let c=~0;for(const x of b)c=T[(c^x)&255]^(c>>>8);return ~c>>>0;};
 export function png(file,rgb,w,h){const raw=Buffer.alloc((w*3+1)*h);for(let y=0;y<h;y++)Buffer.from(rgb.buffer,rgb.byteOffset+y*w*3,w*3).copy(raw,y*(w*3+1)+1);
