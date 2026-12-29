@@ -29,3 +29,5 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 14px 0 10px; border-bottom: 1px solid #3b414d; } .tabs button { border-radius: 8px 8px 0 0; border-bottom: 0; text-align: left; } .tabs button small { display: block; } .tabs .on { background: #1d3a6b; border-color: #7db1ff; }
 .moves [data-spin="true"] { border-style: dashed; color: #a3a9b5; } #side { color: #a3a9b5; font-size: .9rem; margin: 4px 0 10px; }
 #about { color: #a3a9b5; margin: 10px 0; } #gap { color: #e0a63a; margin: 0 0 8px; }
+.algs { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; } .algs button { text-align: left; display: grid; gap: 2px; } .algs code { font: .95rem ui-monospace, monospace; } .algs .on { background: #1d3a6b; border-color: #7db1ff; }
+#algText { font: 600 1.35rem ui-monospace, monospace; margin: 4px 0; } #takes p, #learned p { margin: 4px 0; }

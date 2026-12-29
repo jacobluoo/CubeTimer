@@ -61,6 +61,7 @@ video and a `.json` file; allow multiple downloads if the browser asks.
 | `public/store.js` | Saves solves in the browser (IndexedDB) |
 | `public/app.js` | Timer, recording and review screens |
 | `server.js` | Small local web server |
+| `public/learn.js`, `public/algs.js` | The Learn tab and its algorithms |
 | `reader/` | Three ways of working out the turns after a solve (see [Reader versions](#reader-versions)) |
 
 **Finding faces (live).** No trained model is used. One method finds sticker shapes by their edges, which
@@ -124,6 +125,23 @@ were wrong. That solve was recorded before **Scan cube** existed.
 
 - Whole-cube rotations and slices are only known after the Trained model reader has run on a solve.
 - When opposite faces turn together (R L or L R), the order cannot be known.
+
+## Learn tab
+
+**Learn** lists 25 common algorithms. Start from a solved cube, press Space, do the algorithm as often as it says (the cube
+is solved again after that), and press Space. Because the turns are known, each recording:
+
+1. is checked: it is only kept if the stickers fit that algorithm, and better than any other in the list;
+2. marks the Trained model reader against what was really done;
+3. trains a small network (`reader/learn/motion.mjs`) on what each turn looks like, from tiny grey pictures of the cube.
+
+After 6 recordings the network is judged on recordings it was not trained on. It is only used for reading solves if it
+made the reader better there, with parts of the video hidden to make it hard. Recordings live in `learned/` (not in git)
+as small pictures and readings, not videos. Delete that folder to start over.
+
+**What is known so far.** Trained on two real solves and tested on another, the network named 26 to 32% of turns
+exactly from movement alone. Matching turns to video was tested on the last algorithms of three real solves, played
+backwards. Nobody has made real recordings yet, so whether it helps on real solves is unknown.
 
 ## Reader versions
 

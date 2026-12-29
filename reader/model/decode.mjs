@@ -107,16 +107,18 @@ export function pass(start, R, o = DEFAULTS, back = false) {
     const r = R[back ? n - 1 - i : i], fit = back ? (i ? R[n - i].fit : 3) : r.fit, most = r.w * r.rest[0], found = new Map();
     for (const m of memory) m.key.fill(-1);
     for (const { list } of r.sides) for (const x of list) [x.a, x.b] = halves(x);
+    // What each turn costs on top, if something else than the stickers speaks against it (learn/hints.mjs).
+    const more = back ? (i ? R[n - i].extra : null) : r.extra;
     // Threshold: the score of the last state that would be kept, refreshed now and then.
     let floor = -Infinity, since = 0;
     const trim = () => { if (found.size < o.beam) return; const v = Float64Array.from(found.values(), x => x.score).sort(); floor = v[v.length - o.beam]; if (found.size > 3 * o.beam) for (const [k, x] of found) if (x.score < floor) found.delete(k); };
     for (let len = 0; len <= fit; len++) {
-      const seqs = seqOf(len), tries = len === 3 ? Math.min(o.deep, cur.length) : cur.length;
+      const seqs = seqOf(len), dear = more && seqs.map(q => q.ms.reduce((s, m) => s + more[m], 0)), tries = len === 3 ? Math.min(o.deep, cur.length) : cur.length;
       for (let a = 0; a < tries; a++) {
         const c = cur[a], base = c.score - o.cost * len;
         if (base + most <= floor) break;
         for (let q = 0; q < seqs.length; q++) {
-          const { p, slices } = seqs[q], b = base - o.slice * slices;
+          const { p, slices } = seqs[q], b = base - o.slice * slices - (dear ? dear[q] : 0);
           if (b + most <= floor) continue;
           const l = likely(r, c.s, p, keep, lost, (floor - b) / r.w); if (l === -Infinity) continue;
           const score = b + r.w * l; if (score <= floor) continue;

@@ -5,7 +5,7 @@
 <title>Cube Timer</title><link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><h1>Cube Timer</h1><nav><button id="tabTimer" class="on">Timer</button><button id="tabReview">Review</button></nav></header>
+<header><h1>Cube Timer</h1><nav><button id="tabTimer" class="on">Timer</button><button id="tabReview">Review</button><button id="tabLearn">Learn</button></nav></header>
 
 <main id="timer">
   <section class="bar">
@@ -58,6 +58,24 @@
       <button id="setAll">Replace all turns</button>
     </div>
   </section>
+</main>
+<main id="learn" hidden>
+  <p>Do algorithms you know while the app records. It then knows exactly which turns you made, so it can check the reader and learn what your turns look like.</p>
+  <div class="cols" id="learnTop">
+    <section>
+      <div class="cam mirror"><video id="learnLive" muted playsinline></video></div>
+      <div class="row"><button id="learnCam">Turn on camera</button><button id="learnGo" class="primary" disabled>Record (Space)</button><button id="learnDrop" hidden>Throw away (Esc)</button></div>
+      <p id="learnStatus" role="status"></p>
+    </section>
+    <section class="side">
+      <h2 id="algName"></h2><p id="algText"></p><p id="algTimes"></p>
+      <h2>Your recordings</h2><div id="takes" role="status"></div>
+      <div class="row"><button id="learnCancel" hidden>Cancel</button><button id="undoTake" hidden></button></div>
+      <h2>What it has learned</h2><div id="learned"></div>
+      <small>Everything stays on this computer. The videos are not kept, only tiny grey pictures of the cube.</small>
+    </section>
+  </div>
+  <div id="algs"></div>
 </main>
 <script type="module" src="app.js"></script>
 </body>

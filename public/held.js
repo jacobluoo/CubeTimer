@@ -144,3 +144,12 @@ export function tilts(moves, seen) {
     return nearest(sum);
   };
 }
+
+/** Which hold (number in HOLDS) the cube is in from each time on, for turns from asHeld. */
+export function holdsOf(moves) {
+  const out = [{ t: -Infinity, hold: 0 }];
+  for (const { move, t } of moves) if (MOVES[move].layers.includes(0)) out.push({ t, hold: at.get(KEY(mul(matrix(move), HOLDS[out.at(-1).hold].m))) });
+  return out;
+}
+/** What the solver may call one turn, or one slice given as two turns, all named by centre colour. */
+export const sayings = (moves, hold) => ways(moves.map(move => ({ move })), hold, COSTS).filter(w => w.say.length === 1).map(w => w.say[0]);

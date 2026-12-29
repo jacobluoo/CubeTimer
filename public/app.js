@@ -4,13 +4,14 @@ import { ScrambleCheck } from './check.js';
 import { Scan, sortColours } from './scan.js';
 import { draw } from './render.js';
 import * as store from './store.js';
+import { learnKey, leaveLearn, openLearn, setUpLearn } from './learn.js';
 import { asHeld, isRotation, tilts } from './held.js';
 
 const $ = id => document.getElementById(id);
 const CSS = ['#f4f4f4', '#e0414f', '#25b564', '#f5d90a', '#ff8a35', '#4b86ee'];
 const say = text => { $('status').textContent = text; };
 
-let mode = 'idle'; // idle | scanning | solving | busy
+let mode = 'idle'; // idle | scanning | solving | busy | learning (recording on the Learn tab)
 let start, moves0, check;
 let colours = JSON.parse(localStorage.getItem('scannedColours') || 'null') || DEFAULT_COLOURS;
 let refs = colours.map(lab);
@@ -104,7 +105,7 @@ live.addEventListener('loadeddata', () => {
   if (!live.dataset.running) { live.dataset.running = '1'; live.requestVideoFrameCallback(tick); }
 });
 function onLiveFrame() {
-  if (mode === 'busy') return;
+  if (mode === 'busy' || mode === 'learning' || !$('learn').hidden) return;
   const faces = look(live); showFaces(faces); showSight(faces);
   if (mode === 'scanning') {
     if (scan.add(faces)) { if (scan.done) endScan(); else askFace(); }
@@ -246,6 +247,9 @@ async function openReview(id) {
   $('solveScrambleBox').hidden = !current;
   if (url) URL.revokeObjectURL(url);
   if (!current) { url = null; player.removeAttribute('src'); view = 'saved'; showTabs(); $('summary').textContent = 'No solves yet.'; $('moves').replaceChildren(); $('stages').replaceChildren(); draw($('cube').getContext('2d'), solved()); return; }
+  // A page left open during an update kept this inside the result, where nothing used it.
+  const kept = !current.seen && current.readings?.model?.seen;
+  if (kept?.length) { keepSeen(current, kept.map(f => ({ ...f, t: f.t + current.offset }))); delete current.readings.model.seen; await store.save(current); }
   $('solves').value = current.id; from = current.startState || applyAll(solved(), parse(current.scramble)); selected = -1;
   $('solveScramble').textContent = current.scramble;
   // Different when the solve began with "use my cube as it is".
@@ -411,10 +415,13 @@ $('useThese').onclick = async () => { // the saved turns may hold edits, so ask 
 
 // ---------- wiring ----------
 function show(view) {
-  $('timer').hidden = view !== 'timer'; $('review').hidden = view !== 'review';
+  if (!$('learn').hidden && view !== 'learn') leaveLearn();
+  $('timer').hidden = view !== 'timer'; $('review').hidden = view !== 'review'; $('learn').hidden = view !== 'learn'; $('tabLearn').classList.toggle('on', view === 'learn');
   $('tabTimer').classList.toggle('on', view === 'timer'); $('tabReview').classList.toggle('on', view === 'review');
-  if (view === 'timer') player.pause();
+  if (view !== 'review') player.pause();
 }
+setUpLearn({ stream: () => stream, start: () => startCamera(), busy: on => { mode = on ? 'learning' : 'idle'; } });
+$('tabLearn').onclick = () => { if (mode === 'idle' && $('learn').hidden) { show('learn'); openLearn(); } };
 $('tabTimer').onclick = () => show('timer');
 $('tabReview').onclick = () => { if (mode === 'idle') { openReview(current?.id); findLeftover(); } };
 $('newScramble').onclick = newScramble;
@@ -432,7 +439,8 @@ const press = () => { if (mode === 'solving') finish(); else if (mode === 'idle'
 $('go').onclick = press;
 document.addEventListener('keydown', e => {
   if (e.target.matches('input, select')) return;
-  if (!$('timer').hidden) {
+  if (!$('learn').hidden) learnKey(e);
+  else if (!$('timer').hidden) {
     if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) press(); }
     if (e.code === 'Escape' && mode === 'scanning') $('scan').click();
   } else if (current && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
@@ -441,5 +449,5 @@ document.addEventListener('keydown', e => {
     select(at + (e.code === 'ArrowRight' ? 1 : -1));
   }
 });
-document.addEventListener('keyup', e => { if (e.code === 'Space' && !$('timer').hidden && !e.target.matches('input, select')) e.preventDefault(); });
+document.addEventListener('keyup', e => { if (e.code === 'Space' && (!$('timer').hidden || !$('learn').hidden) && !e.target.matches('input, select')) e.preventDefault(); });
 newScramble();

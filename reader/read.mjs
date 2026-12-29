@@ -1,6 +1,8 @@
 // Runs one or more reader versions on a solve for the web page. POST /reader?versions=fit,model,step starts them,
 // GET /reader reports progress and the results so far, DELETE /reader cancels. The video is read once and shared by every version.
 //
+// POST /reader?learn=<algorithm> takes a recording for the Learn tab; GET and DELETE /learned list and remove them.
+//
 // A version is reader/methods/<id>.mjs with a default export:
 //   async ({ frames, work, start, stage }) => { joined, moves, start, end, startTo, endFrom }
 // frames: folder with frames.rgba (640x360 RGBA) and times.json, read only. work: its own empty folder.
@@ -15,6 +17,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { script, stopAll } from './script.mjs';
 import { applyAll, isSolved } from '../public/cube.js';
+import { ALGS } from '../public/algs.js';
+import { remove, summary } from './learn/store.mjs';
 
 export const VERSIONS = ['step', 'model', 'fit'];
 let job = null;
@@ -26,6 +30,7 @@ export async function runVersion(id, args) {
   return r;
 }
 
+const learnFrom = async (_, args) => (await import('./methods/learn.mjs')).default(args);
 async function run(mine, video, dir, start) {
   mine.stage = 'Reading the video';
   const err = await script('extract.mjs', { work: dir }, video);
@@ -34,9 +39,21 @@ async function run(mine, video, dir, start) {
   for (const id of mine.versions) {
     if (mine.cancelled) return;
     const work = path.join(dir, id), t0 = Date.now(); await mkdir(work); mine.current = id;
-    try { mine.results[id] = await runVersion(id, { frames: dir, work, start, stage: s => { mine.stage = s; } }); } catch (e) { if (mine.cancelled) return; mine.results[id] = { error: e.message }; }
+    try { mine.results[id] = await (mine.learn ? learnFrom : runVersion)(id, { frames: dir, work, start, alg: mine.learn, stage: s => { mine.stage = s; } }); } catch (e) { if (mine.cancelled) return; mine.results[id] = { error: e.message }; }
     mine.results[id].took = Math.round((Date.now() - t0) / 1000);
   }
+}
+
+export async function learned(req, res) {
+  const url = new URL(req.url, 'http://x'), reply = (code, body) => res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
+  if (!local(req.headers.host)) return reply(403, { error: 'Only this computer can use this.' });
+  try {
+    if (req.method === 'DELETE') {
+      if (job && !job.done) return reply(409, { error: 'Wait until the reader has finished.' });
+      remove(url.searchParams.get('id') || '');
+    }
+    return reply(200, summary());
+  } catch (e) { return reply(500, { error: e.message }); }
 }
 
 const local = h => /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(h || '');
@@ -53,10 +70,10 @@ export async function reader(req, res) {
   if (req.method === 'GET') return reply(200, job ? { stage: job.stage, current: job.current, seconds: Math.round((Date.now() - job.began) / 1000), results: job.results, done: job.done, cancelled: job.cancelled, error: job.error } : { error: 'nothing is running (was the server restarted?)' });
   if (req.method === 'DELETE') { if (job && !job.done) await cancel(job); return reply(200, 'stopped'); } // browsers only let our own page send this
   const state = req.headers['x-start-state']; // a custom header also stops other websites from posting here
-  const versions = (new URL(req.url, 'http://x').searchParams.get('versions') || '').split(',');
-  if (req.method !== 'POST' || !/^[0-5]{54}$/.test(state || '') || !versions.every(v => VERSIONS.includes(v))) return reply(400, 'Bad request.');
+  const query = new URL(req.url, 'http://x').searchParams, learn = query.get('learn'), versions = learn ? ['learn'] : (query.get('versions') || '').split(',');
+  if (req.method !== 'POST' || !/^[0-5]{54}$/.test(state || '') || !(learn ? ALGS.some(a => a.id === learn) : versions.every(v => VERSIONS.includes(v)))) return reply(400, 'Bad request.');
   if (job && !job.done) return reply(409, 'The reader is already busy with a solve.');
-  const mine = job = { stage: 'Receiving the video', versions: [...new Set(versions)], results: {}, began: Date.now(), done: false }; let dir;
+  const mine = job = { learn, stage: 'Receiving the video', versions: [...new Set(versions)], results: {}, began: Date.now(), done: false }; let dir;
   try {
     dir = await mkdtemp(path.join(tmpdir(), 'cube-reader-'));
     const video = path.join(dir, 'video');
