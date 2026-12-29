@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { solved, applyAll, parse, isSolved, FACE_MOVES, apply, stages, scramble } from '../public/cube.js';
+import { solved, applyAll, parse, isSolved, FACE_MOVES, apply } from '../public/cube.js';
 
 const inv = ms => [...ms].reverse().map(m => (m.endsWith('2') ? m : m.endsWith("'") ? m.slice(0, -1) : m + "'"));
 const str = s => [...s].map(i => 'URFDLB'[i]).join('');
@@ -18,13 +18,4 @@ test('orders and identities', () => {
   assert.ok(isSolved(applyAll(solved(), Array(6).fill(parse("R U R' U'")).flat())));
   assert.deepEqual(applyAll(solved(), parse("r")), applyAll(solved(), parse('L x')));
   assert.deepEqual(applyAll(solved(), parse('M')), applyAll(solved(), parse("R L' x'")));
-});
-test('CFOP stages, including through rotations', () => {
-  const oll = parse("F R U R' U' F'"), pll = parse("R U R' U' R' F R2 U' R' U' R U R' F'");
-  const solve = [...parse('y'), ...oll, ...pll], start = applyAll(solved(), inv([...oll, ...pll]));
-  const st = stages(applyAll(start, parse("y'")), solve);
-  assert.deepEqual(st.map(s => s[0]), ['Cross', 'F2L', 'OLL', 'PLL']);
-  assert.equal(st[3][2], solve.length);
-  assert.equal(st[2][2], 1 + oll.length);
-  assert.equal(stages(applyAll(solved(), scramble()), []), null);
 });

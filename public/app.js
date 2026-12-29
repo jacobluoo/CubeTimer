@@ -1,4 +1,4 @@
-import { FACES, solved, applyAll, apply, parse, scramble, isSolved, stages } from './cube.js';
+import { FACES, solved, applyAll, apply, parse, scramble, isSolved } from './cube.js';
 import { COLOUR_NAMES, DEFAULT_COLOURS, createFinder, references } from './vision.js';
 import { ScrambleCheck } from './check.js';
 import { Scan, coloursAfter, sortColours } from './scan.js';
@@ -8,6 +8,7 @@ import { modelTurns, takeModel } from './turns.js';
 import { cubeFinder, dropLive, endTime, grab, inside, liveSolve, onScreen, OUTDATED, warm } from './live.js';
 import { learnKey, leaveLearn, openLearn, setUpLearn } from './learn.js';
 import { isRotation, tilts } from './held.js';
+import { steps } from './steps.js';
 
 const $ = id => document.getElementById(id);
 const CSS = ['#f4f4f4', '#e0414f', '#25b564', '#f5d90a', '#ff8a35', '#4b86ee'];
@@ -346,9 +347,12 @@ async function analyseFile(file) {
 const player = $('playback');
 const UNDO = 'Undo my edits';
 let current, from, selected = -1, url;
+let turnButtons = [], stepRows = []; // turnButtons: for each turn, its buttons
+// stepRows: { row, from, to (turns), start, end (on the solve's clock) }
+let jumped = null; // the video time of the last step jumped to
 const clock = () => player.currentTime + current.offset; // video position on the solve's clock
 const lead = () => Math.max(0, -current.offset - 0.5); // where the solve begins in the video
-const spot = () => (selected < 0 ? lead() : Math.max(0, current.moves[selected].t + 0.001 - current.offset)); // the video time of the selected turn
+const spot = () => (selected < 0 ? jumped ?? lead() : Math.max(0, current.moves[selected].t + 0.001 - current.offset)); // the video time of the selected turn or step
 async function openReview(id) {
   show('review');
   const list = (await store.all()).reverse();
@@ -357,8 +361,8 @@ async function openReview(id) {
   for (const b of ['export', 'remove', 'insert', 'replace', 'erase', 'setAll']) $(b).disabled = !current;
   $('solveScrambleBox').hidden = !current;
   if (url) URL.revokeObjectURL(url);
-  if (!current) { url = null; player.removeAttribute('src'); showReader(); $('summary').textContent = 'No solves yet.'; $('moves').replaceChildren(); $('stages').replaceChildren(); draw($('cube').getContext('2d'), solved()); return; }
-  $('solves').value = current.id; from = current.startState || applyAll(solved(), parse(current.scramble)); selected = -1;
+  if (!current) { url = null; player.removeAttribute('src'); showReader(); $('summary').textContent = 'No solves yet.'; $('moves').replaceChildren(); draw($('cube').getContext('2d'), solved()); return; }
+  $('solves').value = current.id; from = current.startState || applyAll(solved(), parse(current.scramble)); selected = -1; jumped = null;
   // Solves from before the model's turns were used by themselves.
   const old = current.readings?.model;
   if (old?.moves && current.detected.by !== 'model') { const { seen, ...rest } = old; current.startState ??= Array.from(from); takeModel(current, rest, current.seen ? null : seen?.map(f => ({ ...f, t: f.t + current.offset }))); await store.save(current); }
@@ -380,16 +384,38 @@ function refresh() {
     + (current.sawSolved ? 'camera saw the cube solved' : current.byHand ? 'stopped by hand' : 'camera did not confirm the solve') + ' · '
     + (ok ? 'these turns solve the scramble' : 'these turns do NOT solve the scramble yet, so some are wrong or missing')
     + (d.by === 'model' ? '' : ` · tracked without the trained model, fits ${Math.round(d.agreement * 100)}% of ${current.sightings.length} face readings`);
-  $('moves').replaceChildren(...ms.map((m, i) => {
-    const b = document.createElement('button');
-    b.textContent = m.move; b.dataset.spin = isRotation(m.move); b.title = `${m.t.toFixed(2)} s${m.guessed ? ' (guessed)' : ''}`; b.onclick = () => select(i); return b;
-  }));
-  const st = ok && stages(from, names), at = i => (i ? ms[i - 1].t : current.startAt);
-  $('stages').innerHTML = st ? '<table><tr><th>Stage</th><th>Time</th><th>Turns</th></tr>' + st.map(([n, a, b]) => `<tr><td>${n}</td><td>${(at(b) - at(a)).toFixed(2)}</td><td>${turnsIn(ms.slice(a, b))}</td></tr>`).join('') + '</table>' : '';
+  turnButtons = [];
+  showSteps(steps(from, names), (i, move = ms[i].move) => { // a turn shared by two steps has a button in both
+    const b = document.createElement('button'), m = ms[i]; (turnButtons[i] ??= []).push(b);
+    b.textContent = move; b.dataset.spin = isRotation(m.move); b.title = `${m.t.toFixed(2)} s${m.guessed ? ' (guessed)' : ''}`; b.onclick = () => select(i); return b;
+  });
   $('side').textContent = !current.seen ? 'The cube is shown with white on top and green in front. Only the trained model can tell how you held it.'
     : !current.held ? 'Your edited turns are kept as you wrote them, so this cube starts with white on top and green in front.'
       : 'The cube is shown from your side and tilts the way yours did. Dashed x, y and z are whole-cube rotations, not turns.';
   paint();
+}
+/** The turns, one row for each step. In one plain row (list: null) while they do not solve the scramble. */
+function showSteps(list, button) {
+  stepRows = []; $('moves').classList.toggle('moves', !list);
+  if (!list) { $('moves').replaceChildren(...current.moves.map((_, i) => button(i))); return; }
+  const ms = current.moves, end = i => (i > 0 ? Math.max(current.startAt, ms[i - 1].t) : current.startAt);
+  const at = p => (Number.isInteger(p) ? end(p) : Math.max(end(p - 0.5), end(p + 0.5) - 0.1)); // a step starts when the one before it ends, maybe halfway through a turn
+  const make = (tag, className, ...inside) => { const e = document.createElement(tag); e.className = className; e.append(...inside); return e; };
+  const size = own => { const a = own[0].from, b = own.at(-1).to, n = turnsIn(own.flatMap(s => s.turns).filter(m => !m.unseen)); return `${(at(b) - at(a)).toFixed(2)} s · ${n} turn${n === 1 ? '' : 's'}`; };
+  $('moves').replaceChildren(...['Cross', 'F2L', 'OLL', 'PLL'].map(phase => {
+    const own = list.filter(s => s.phase === phase); if (!own.length) return '';
+    return make('div', 'phase', make('h3', '', phase, make('small', '', size(own))), ...own.map(step => {
+      const { name, from: a, to: b, turns } = step, start = at(a), first = turns.find(m => !m.unseen && !isRotation(m.move)), pause = first ? ms[first.i].t - start : 0;
+      const shown = turns.map(m => { if (!m.unseen) return button(m.i, m.move); const e = make('span', 'unseen', m.move); e.title = 'Cancels with the same turn in the other step, so it was not recorded'; return e; });
+      const jump = make('button', 'jump', `▶ ${start.toFixed(1)}`); jump.title = `Jump to the start of: ${name}`; jump.onclick = () => jumpTo(start);
+      const row = make('div', 'step', jump, make('b', '', name), make('div', 'moves', ...shown), make('small', '', !turns.length ? '' : size([step]) + (pause >= 0.3 ? ` · ${pause.toFixed(1)} s pause` : '')));
+      stepRows.push({ row, from: a, to: b, start, end: at(b) }); return row;
+    }));
+  }));
+}
+function jumpTo(t) {
+  selected = -1; jumped = Math.max(0, t + 0.001 - current.offset); player.pause();
+  player.currentTime = jumped; paint();
 }
 function select(i) {
   selected = Math.max(-1, Math.min(current.moves.length - 1, i)); player.pause();
@@ -402,9 +428,9 @@ function paint() {
   ms.forEach((m, i) => {
     const p = (t - m.t) / (isRotation(m.move) ? 0.25 : 0.12) + 1; // animate the moment leading up to each turn
     if (p >= 1) s = apply(s, m.move); else if (p > 0 && !turning) turning = { move: m.move, progress: p };
-    const e = $('moves').children[i];
-    if (e) e.className = [i === selected ? 'now' : p >= 1 ? 'past' : '', m.guessed ? 'guess' : ''].join(' ');
+    for (const e of turnButtons[i] || []) e.className = [i === selected ? 'now' : p >= 1 ? 'past' : '', m.guessed ? 'guess' : ''].join(' ');
   });
+  for (const r of stepRows) r.row.classList.toggle('here', selected >= 0 ? selected + 0.5 >= r.from && selected + 0.5 < r.to : t >= r.start && t < r.end);
   draw($('cube').getContext('2d'), s, turning, tiltAt(t));
 }
 (function loop() { if (!$('review').hidden && !player.paused) { selected = -1; paint(); } requestAnimationFrame(loop); })();

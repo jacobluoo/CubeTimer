@@ -77,33 +77,6 @@ export function scramble(length = 25, random = Math.random) {
   return out;
 }
 
-// CFOP milestones, for whichever cross colour completes F2L first.
-const groups = NORMALS.map(n => {
-  const dot = i => STICKERS[i].pos.reduce((t, v, k) => t + v * n[k], 0);
-  const all = [...Array(54).keys()];
-  const edge = i => STICKERS[i].pos.filter(v => v === 0).length === 1;
-  return {
-    cross: all.filter(i => dot(i) === 1 && edge(i)),
-    f2l: all.filter(i => dot(i) >= 0),
-    top: all.filter(i => STICKERS[i].n.every((v, k) => v === -n[k])),
-  };
-});
-const matches = (s, idx) => idx.every(i => s[i] === s[Math.floor(i / 9) * 9 + 4]);
-export function stages(start, moves) {
-  const states = [start];
-  for (const m of moves) states.push(apply(states.at(-1), m));
-  if (!isSolved(states.at(-1))) return null;
-  // Track the cross by its centre colour so rotations do not matter.
-  const at = (part, colour) => states.findIndex(s => {
-    const f = [0, 1, 2, 3, 4, 5].find(f => s[f * 9 + 4] === colour);
-    return matches(s, groups[f][part]) && (part !== 'f2l' || matches(s, groups[f].cross));
-  });
-  const colour = [0, 1, 2, 3, 4, 5].reduce((b, c) => (at('f2l', c) < at('f2l', b) ? c : b), 0);
-  const cross = at('cross', colour), f2l = at('f2l', colour);
-  const oll = states.findIndex((s, i) => i >= f2l && matches(s, groups[[0, 1, 2, 3, 4, 5].find(f => s[f * 9 + 4] === colour)].top));
-  return [['Cross', 0, cross], ['F2L', cross, f2l], ['OLL', f2l, oll], ['PLL', oll, moves.length]];
-}
-
 /** Same turns up to the order of opposite faces (R L = L R), which no camera order can settle. */
 export function canonical(moves) {
   const out = [...moves];
