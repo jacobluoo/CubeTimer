@@ -1,0 +1,54 @@
+{
+  "name": "cube-detector",
+  "created": "2026-10-22T16:45:02Z",
+  "input": {
+    "name": "image",
+    "size": 320,
+    "layout": "NCHW",
+    "range": [
+      0,
+      1
+    ],
+    "letterbox": 0.5
+  },
+  "outputs": {
+    "box": [
+      4
+    ],
+    "score": [
+      1
+    ]
+  },
+  "threshold": 0.5,
+  "cropMargin": 1.5,
+  "validation": {
+    "precision": 0.9222748815165877,
+    "recall": 0.7691699604743083,
+    "iou": 0.6429233475636117,
+    "recall_iou50": 0.7573122529644268,
+    "recall_iou75": 0.6300395256916996,
+    "crop_ok": 0.7454545454545455
+  },
+  "variants": {
+    "full": {
+      "file": "cube-detector.fp16.onnx",
+      "bytes": 4597262,
+      "sha256": "c8b11fea285e53f3e066a7eb385beec6e31b9706d6ddc8d03c62c70635c287d0",
+      "agreement_with_fp32": {
+        "same": 1.0,
+        "iou_median": 0.9982377290725708,
+        "score_max_abs_diff": 0.004107117652893066
+      }
+    },
+    "lite": {
+      "file": "cube-detector.fp32.onnx",
+      "bytes": 8969888,
+      "sha256": "952cbfd803a3104a93c65d6bda193f68d2fc228216cdca82a7539a8923888c3e",
+      "agreement_with_fp32": {
+        "same": 1.0,
+        "iou_median": 1.0,
+        "score_max_abs_diff": 0.0
+      }
+    }
+  }
+}

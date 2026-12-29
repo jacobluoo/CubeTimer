@@ -1,7 +1,7 @@
 // Projects the cube to 2D quads. Used for the replay view and for synthetic test frames.
 import { STICKERS, MOVES, rotate } from './cube.js';
 
-/** view: { yaw, pitch, scale, cx, cy }, turning: { move, progress 0-1 } */
+/** view: { yaw, pitch, scale, cx, cy, tilt: optional matrix (rows of 9) }, turning: { move, progress 0-1 } */
 export function quads(state, view, turning) {
   const out = [], mv = turning && MOVES[turning.move];
   STICKERS.forEach((st, i) => {
@@ -13,6 +13,7 @@ export function quads(state, view, turning) {
     };
     const project = p => {
       if (mv && mv.layers.includes(st.pos[mv.axis])) p = rotate(p, mv.axis, mv.angle * turning.progress);
+      if (view.tilt) p = [0, 3, 6].map(r => view.tilt[r] * p[0] + view.tilt[r + 1] * p[1] + view.tilt[r + 2] * p[2]);
       p = rotate(rotate(p, 1, view.yaw), 0, view.pitch);
       const s = view.scale * 12 / (12 - p[2]);
       return [view.cx + p[0] * s, view.cy - p[1] * s, p[2]];
@@ -28,13 +29,13 @@ export function quads(state, view, turning) {
 }
 
 const PAINT = ['#f4f4f4', '#c8202f', '#12a150', '#f5d90a', '#ff7a1a', '#1457c8'];
-export function draw(ctx, state, turning) {
+export function draw(ctx, state, turning, tilt) {
   const { width: w, height: h } = ctx.canvas;
   ctx.clearRect(0, 0, w, h);
   const poly = (pts, fill) => {
     ctx.beginPath(); pts.forEach(p => ctx.lineTo(p[0], p[1])); ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
   };
-  for (const q of quads(state, { yaw: -0.6, pitch: 0.5, scale: Math.min(w, h) / 5.4, cx: w / 2, cy: h / 2 }, turning)) {
+  for (const q of quads(state, { yaw: -0.6, pitch: 0.5, scale: Math.min(w, h) / 5.4, cx: w / 2, cy: h / 2, tilt }, turning)) {
     poly(q.base, '#111'); poly(q.top, PAINT[q.colour]);
   }
 }

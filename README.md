@@ -4,8 +4,8 @@ A Rubik's cube (3x3) timer that watches you solve through a camera, works out th
 and lets you replay and correct them afterwards. It needs no smart cube.
 
 > **Status: prototype.** The timer, scramble check, recording and review screen work in automated
-> tests. Turn tracking works on simulated video but **does not work on real solves yet**
-> (see [Known problems](#known-problems)).
+> tests. Live turn tracking **does not work on real solves**, but after a solve the **Trained model**
+> reader in Review has recovered all three real solves tried so far (see [Reader versions](#reader-versions)).
 
 ## How a solve works
 
@@ -16,19 +16,25 @@ and lets you replay and correct them afterwards. It needs no smart cube.
 3. **Solve:** press Space to start. The clock stops when the camera sees the cube solved, or when you
    press Space again.
 4. **Review:** watch the video beside a 3D cube, step through the turns, and fix any that are wrong.
-   If the turns solve the scramble, you also get cross / F2L / OLL / PLL times.
+   If the turns solve the scramble, you also get cross / F2L / OLL / PLL times. The solve's scramble is
+   shown at the top, so you can recreate it.
 
 You can also analyse an existing video of the displayed scramble. That path has not been tested yet.
 
 ## Running it
 
-Needs Node 20 or newer, and Chrome or Edge. There are no packages to install.
+Needs Node 20 or newer, and Chrome or Edge.
 
 ```
+npm install
 npm start
 ```
 
 Then open http://localhost:5173.
+
+The Trained model reader also needs `cube-detector.fp32.onnx` and `cube-reader.fp32.onnx` in
+`reader/models/`. They are not in git: download `cubevision-models-v7.zip` (68 MB) from the
+[cubevision v0.5.0 release](https://github.com/10FX/cubevision/releases/tag/v0.5.0).
 
 Solves and videos are stored in your browser and never uploaded. **Export data** in Review saves a
 video and a `.json` file; allow multiple downloads if the browser asks.
@@ -51,15 +57,18 @@ video and a `.json` file; allow multiple downloads if the browser asks.
 | `public/decoder.js` | Works out the turns from the face readings |
 | `public/decoder.worker.js` | Runs the decoder in the background |
 | `public/render.js` | Draws the 3D cube |
+| `public/held.js` | Puts rotations, slices and wide turns back, so Review shows the cube as you held it |
 | `public/store.js` | Saves solves in the browser (IndexedDB) |
 | `public/app.js` | Timer, recording and review screens |
 | `server.js` | Small local web server |
+| `public/learn.js`, `public/algs.js` | The Learn tab and its algorithms |
+| `reader/` | Three ways of working out the turns after a solve (see [Reader versions](#reader-versions)) |
 
-**Finding faces.** No trained model is used. One method finds sticker shapes by their edges, which
+**Finding faces (live).** No trained model is used. One method finds sticker shapes by their edges, which
 suits stickered cubes. The other looks for the four dark holes around a centre piece, which suits
 stickerless cubes. The app picks whichever works better.
 
-**Working out turns.** The decoder starts from the known scramble and searches through legal turns for
+**Working out turns (live).** The decoder starts from the known scramble and searches through legal turns for
 a sequence that fits what the camera saw and ends solved. This happens after the solve, not live.
 
 ## Tests
@@ -97,7 +106,7 @@ were wrong. That solve was recorded before **Scan cube** existed.
 
 | Problem | Detail |
 |---|---|
-| **Low frame rate** | The camera is rated for 30 frames per second, but the video had 15, probably because of dim light. Fast turns blur or are missed |
+| **Low frame rate** | The camera is rated for 30 frames per second, but all three recorded solves have 15, probably because of dim light. Fast turns blur or are missed |
 | **Too few readings to find the turns** | The live tracker got 9 readings in 33 s, with a gap of about 13 s. It listed 7 turns that did not solve the scramble |
 | **Solved cube not noticed** | The clock did not stop by itself, although the last frame shows the cube solved |
 | **Slow results** | Simulated stickerless solves took up to about 20 s to work out |
@@ -114,12 +123,89 @@ were wrong. That solve was recorded before **Scan cube** existed.
 
 ### Limits of the approach
 
-- Whole-cube rotations are not shown, and slice turns appear as two face turns (M becomes R and L').
+- Whole-cube rotations and slices are only known after the Trained model reader has run on a solve.
 - When opposite faces turn together (R L or L R), the order cannot be known.
+
+## Learn tab
+
+**Learn** lists 25 common algorithms. Start from a solved cube, press Space, do the algorithm as often as it says (the cube
+is solved again after that), and press Space. Because the turns are known, each recording:
+
+1. is checked: it is only kept if the stickers fit that algorithm, and better than any other in the list;
+2. marks the Trained model reader against what was really done;
+3. trains a small network (`reader/learn/motion.mjs`) on what each turn looks like, from tiny grey pictures of the cube.
+
+After 6 recordings the network is judged on recordings it was not trained on. It is only used for reading solves if it
+made the reader better there, with parts of the video hidden to make it hard. Recordings live in `learned/` (not in git)
+as small pictures and readings, not videos. Delete that folder to start over.
+
+**What is known so far.** Trained on two real solves and tested on another, the network named 26 to 32% of turns
+exactly from movement alone. Matching turns to video was tested on the last algorithms of three real solves, played
+backwards. Nobody has made real recordings yet, so whether it helps on real solves is unknown.
+
+## Reader versions
+
+In **Review**, each version has its own tab. **Run this version** runs one, **Run all three** runs them one
+after another on the same frames, **Cancel** stops a run (versions already finished are kept), and **Use these turns** copies a result into the saved turns. They run in
+the local server (`reader/read.mjs`), need Chrome or Edge, and delete the saved frames when they finish.
+Nothing leaves this computer.
+
+| Version | How it works |
+|---|---|
+| **Trained model** | The [cubevision](https://github.com/10FX/cubevision) models find the cube and read its stickers in every frame. A search then runs forwards from the scramble and backwards from the solved cube until they meet |
+| **Step by step** | Keeps a simulated cube, draws every possible turn, including half-finished ones, and compares it with the pixels. No trained model |
+| **3D fit** | Fits a 3D cube to every frame, reads whichever pieces are visible, and searches from both ends. No trained model |
+
+**Results on three real solves** (same person, cube and webcam), after about a minute to read the video:
+
+| Version | 33.1 s solve | 27.5 s solve | 27.3 s solve | Time |
+|---|---|---|---|---|
+| **Trained model** | full, 94 turns | full, 90 turns | full, 88 turns | about 1 minute |
+| **Step by step** | 18 s, last few turns doubtful | first 11 s | first 6 s | about 2 to 3 minutes |
+| **3D fit** | first 6 s and last 7 s | nothing | first 4.6 s | about 2 to 2.5 minutes |
+
+"Full" means the turns lead from the scramble to a solved cube, not that every turn is right: with half the
+frames removed, the 27.3 s solve was still "full" but differed from the normal answer in 15 places. There is no written record of the real
+turns, so these are the checks (the two partial versions also vary from run to run):
+
+- Given a wrong scramble for the 27.5 s solve, Trained model did not claim a full solve. Working backwards
+  from the solved cube alone, it still arrived at the real scramble, all 54 stickers.
+- Step by step reads the cube in a completely different way and gives nearly the same opening turns.
+  It can also miss a turn early on, so treat it as an experiment.
+
+**Limits.** Some settings of every version were chosen using these same videos, so other people, cubes and
+cameras may do worse. `L` and `R` done together can be in either order, and turn times are approximate.
+
+### Seeing the cube from your side
+
+The trained model also estimates how the whole cube is turned in each frame. `public/held.js` turns that into the
+24 ways of holding a cube, seen by someone facing the camera, and rewrites the turns the way they were made:
+`x y z` rotations, `M E S` slices and wide turns such as `Fw`. One search weighs the frames and the turns
+together, so a short misreading is ignored but a quick `M2` is kept. The replay cube follows the same hold and
+tilts the way the real one did.
+Run Trained model once and every tab of that solve uses it.
+
+The turns still do exactly the same thing to the cube. On the three real solves the last layers came out as well-known
+algorithms (T, U and H permutations, `Fw R U R' U' Fw'`), which the code knows nothing about. Rotations earlier
+in a solve are less certain: `R U' R' y` and `R Dw' F'` can look alike, and small changes in the settings move
+some of them. The cost of each kind of turn was chosen on these same solves. The person must face the camera.
+
+To try a version from the command line:
+
+```
+CUBE_READER_DIR=<folder> node reader/extract.mjs <solve.webm>     # save the frames, about 1 MB each
+node reader/bench.mjs model <solve.json> <folder>                 # or step, or fit
+```
+
+Frames saved this way are pictures from your webcam and are kept until you delete them.
 
 ## Next steps
 
-1. Build a new reader that locates the whole cube and its tilt in each frame.
-2. Read only the pieces that are visible, ignoring skin and washed-out areas.
-3. Feed those partial readings into the decoder.
-4. Measure accuracy on real solves with written-down turns.
+1. Check the Trained model reader against a solve with written-down turns, and on more solves.
+2. Run it automatically after each solve.
+3. Check the rotations against a solve where they were written down.
+
+## Credits
+
+The Trained model reader uses the models from [cubevision](https://github.com/10FX/cubevision) and adapts
+some of its code (Apache-2.0, see `reader/models/LICENSE.txt`).

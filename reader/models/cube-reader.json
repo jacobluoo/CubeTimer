@@ -1,0 +1,93 @@
+{
+  "name": "cube-reader",
+  "spec": 1,
+  "created": "2026-10-25T13:25:27Z",
+  "input": {
+    "name": "image",
+    "layout": "NCHW",
+    "range": [
+      0,
+      1
+    ]
+  },
+  "outputs": {
+    "present": [
+      6
+    ],
+    "stickers": [
+      6,
+      9,
+      7
+    ],
+    "turning": [
+      1
+    ],
+    "orientation": [
+      3,
+      3
+    ]
+  },
+  "cells": "cube",
+  "variants": {
+    "full": {
+      "file": "cube-reader.fp16.onnx",
+      "size": 224,
+      "backbone": "mobilenetv4_conv_medium",
+      "checkpoint": "runs/reader-v7/best.pt",
+      "temperature": 1.0,
+      "validation": {
+        "loss": 1.1998562793883065,
+        "present_acc": 0.887375,
+        "present_precision": 0.7834645669291339,
+        "present_recall": 0.8243394536497984,
+        "sticker_acc": 0.7563349007314525,
+        "visible_sticker_acc": 0.7681283565093842,
+        "hidden_acc": 0.6378857348925867,
+        "face_exact": 0.3715106732348112,
+        "turning_acc": 0.819875,
+        "two_faces_right": 0.28264563106796114,
+        "orientation_median_deg": 8.247025489807129,
+        "orientation_within_15deg": 0.6348125
+      },
+      "bytes": 20424159,
+      "sha256": "11e2b0a289fc83c8fd52c930a5d6d892ba272c032d377e8f25c7dd81392dbcfb",
+      "agreement_with_fp32": {
+        "present": 0.9993489583333334,
+        "stickers": 0.9967809606481481,
+        "turning": 0.998046875,
+        "orientation_max_deg": 120.02642822265625,
+        "max_abs_diff": 1.2260141372680664
+      }
+    },
+    "lite": {
+      "file": "cube-reader.fp32.onnx",
+      "size": 224,
+      "backbone": "mobilenetv4_conv_medium",
+      "checkpoint": "runs/reader-v7/best.pt",
+      "temperature": 1.0,
+      "validation": {
+        "loss": 1.1998562793883065,
+        "present_acc": 0.887375,
+        "present_precision": 0.7834645669291339,
+        "present_recall": 0.8243394536497984,
+        "sticker_acc": 0.7563349007314525,
+        "visible_sticker_acc": 0.7681283565093842,
+        "hidden_acc": 0.6378857348925867,
+        "face_exact": 0.3715106732348112,
+        "turning_acc": 0.819875,
+        "two_faces_right": 0.28264563106796114,
+        "orientation_median_deg": 8.247025489807129,
+        "orientation_within_15deg": 0.6348125
+      },
+      "bytes": 40317933,
+      "sha256": "d2bb704f29de5800612e1ae57436d30f5f135db5b936ceb07db42a62efc5b1d7",
+      "agreement_with_fp32": {
+        "present": 1.0,
+        "stickers": 1.0,
+        "turning": 1.0,
+        "orientation_max_deg": 0.02797645330429077,
+        "max_abs_diff": 0.0
+      }
+    }
+  }
+}

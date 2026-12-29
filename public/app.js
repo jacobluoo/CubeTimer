@@ -4,12 +4,14 @@ import { ScrambleCheck } from './check.js';
 import { Scan, sortColours } from './scan.js';
 import { draw } from './render.js';
 import * as store from './store.js';
+import { learnKey, leaveLearn, openLearn, setUpLearn } from './learn.js';
+import { asHeld, isRotation, tilts } from './held.js';
 
 const $ = id => document.getElementById(id);
 const CSS = ['#f4f4f4', '#e0414f', '#25b564', '#f5d90a', '#ff8a35', '#4b86ee'];
 const say = text => { $('status').textContent = text; };
 
-let mode = 'idle'; // idle | scanning | solving | busy
+let mode = 'idle'; // idle | scanning | solving | busy | learning (recording on the Learn tab)
 let start, moves0, check;
 let colours = JSON.parse(localStorage.getItem('scannedColours') || 'null') || DEFAULT_COLOURS;
 let refs = colours.map(lab);
@@ -103,7 +105,7 @@ live.addEventListener('loadeddata', () => {
   if (!live.dataset.running) { live.dataset.running = '1'; live.requestVideoFrameCallback(tick); }
 });
 function onLiveFrame() {
-  if (mode === 'busy') return;
+  if (mode === 'busy' || mode === 'learning' || !$('learn').hidden) return;
   const faces = look(live); showFaces(faces); showSight(faces);
   if (mode === 'scanning') {
     if (scan.add(faces)) { if (scan.done) endScan(); else askFace(); }
@@ -234,7 +236,7 @@ async function analyseFile(file) {
 
 // ---------- review ----------
 const player = $('playback');
-let current, from, selected = -1, url;
+let current, from, selected = -1, url, view = 'saved'; // view: which version's turns are on screen
 const clock = () => player.currentTime + current.offset; // video position on the solve's clock
 async function openReview(id) {
   show('review');
@@ -242,49 +244,62 @@ async function openReview(id) {
   $('solves').replaceChildren(...list.map(s => new Option(`${new Date(s.id).toLocaleString()} — ${s.time.toFixed(2)} s`, s.id)));
   current = list.find(s => s.id === id) || list[0];
   for (const b of ['export', 'remove', 'insert', 'replace', 'erase', 'setAll']) $(b).disabled = !current;
+  $('solveScrambleBox').hidden = !current;
   if (url) URL.revokeObjectURL(url);
-  if (!current) { url = null; player.removeAttribute('src'); $('summary').textContent = 'No solves yet.'; $('moves').replaceChildren(); $('stages').replaceChildren(); draw($('cube').getContext('2d'), solved()); return; }
+  if (!current) { url = null; player.removeAttribute('src'); view = 'saved'; showTabs(); $('summary').textContent = 'No solves yet.'; $('moves').replaceChildren(); $('stages').replaceChildren(); draw($('cube').getContext('2d'), solved()); return; }
+  // A page left open during an update kept this inside the result, where nothing used it.
+  const kept = !current.seen && current.readings?.model?.seen;
+  if (kept?.length) { keepSeen(current, kept.map(f => ({ ...f, t: f.t + current.offset }))); delete current.readings.model.seen; await store.save(current); }
   $('solves').value = current.id; from = current.startState || applyAll(solved(), parse(current.scramble)); selected = -1;
+  $('solveScramble').textContent = current.scramble;
+  // Different when the solve began with "use my cube as it is".
+  $('scrambleNote').hidden = applyAll(solved(), parse(current.scramble)).join() === Array.from(from).join();
   url = URL.createObjectURL(current.video); player.src = url;
   // Recorded WebM has no duration until the end has been visited; without it seeking fails.
   player.onloadedmetadata = () => { if (player.duration === Infinity) { player.currentTime = 1e7; player.ontimeupdate = () => { player.ontimeupdate = null; player.currentTime = 0; }; } };
   refresh();
 }
+const turnsIn = ms => ms.filter(m => !isRotation(m.move)).length; // turning the whole cube is not a turn
 function refresh() {
-  const ms = current.moves, names = ms.map(m => m.move), ok = isSolved(applyAll(from, names)), d = current.detected;
-  $('summary').textContent = `${current.time.toFixed(2)} s · ${ms.length} turns · ${(ms.length / current.time).toFixed(1)} turns/s · `
+  showTabs();
+  const ms = shown(), names = ms.map(m => m.move), ok = isSolved(applyAll(from, names)), d = current.detected;
+  $('summary').textContent = `${current.time.toFixed(2)} s · ${turnsIn(ms)} turns · ${(turnsIn(ms) / current.time).toFixed(1)} turns/s · `
     + (current.sawSolved ? 'camera saw the cube solved' : 'camera did not confirm the solve') + ' · '
     + (ok ? 'these turns solve the scramble' : 'these turns do NOT solve the scramble yet, so some are wrong or missing')
-    + ` · automatic tracking fit ${Math.round(d.agreement * 100)}% of ${current.sightings.length} face readings`;
+    + (view === 'saved' ? ` · live tracking fit ${Math.round(d.agreement * 100)}% of ${current.sightings.length} face readings` : '');
   $('moves').replaceChildren(...ms.map((m, i) => {
     const b = document.createElement('button');
-    b.textContent = m.move; b.title = `${m.t.toFixed(2)} s${m.guessed ? ' (guessed)' : ''}`; b.onclick = () => select(i); return b;
+    b.textContent = m.move; b.dataset.spin = isRotation(m.move); b.title = `${m.t.toFixed(2)} s${m.guessed ? ' (guessed)' : ''}`; b.onclick = () => select(i); return b;
   }));
   const st = ok && stages(from, names), at = i => (i ? ms[i - 1].t : current.startAt);
-  $('stages').innerHTML = st ? '<table><tr><th>Stage</th><th>Time</th><th>Turns</th></tr>' + st.map(([n, a, b]) => `<tr><td>${n}</td><td>${(at(b) - at(a)).toFixed(2)}</td><td>${b - a}</td></tr>`).join('') + '</table>' : '';
+  $('stages').innerHTML = st ? '<table><tr><th>Stage</th><th>Time</th><th>Turns</th></tr>' + st.map(([n, a, b]) => `<tr><td>${n}</td><td>${(at(b) - at(a)).toFixed(2)}</td><td>${turnsIn(ms.slice(a, b))}</td></tr>`).join('') + '</table>' : '';
+  $('side').textContent = !current.seen ? 'The cube is shown with white on top and green in front. Run Trained model once to see it the way you held it.'
+    : view === 'saved' && !current.held ? 'Your edited turns are kept as you wrote them, so this cube starts with white on top and green in front.'
+      : 'The cube is shown from your side and tilts the way yours did. Dashed x, y and z are whole-cube rotations, not turns.';
   paint();
 }
 function select(i) {
-  selected = Math.max(-1, Math.min(current.moves.length - 1, i)); player.pause();
-  player.currentTime = selected < 0 ? 0 : Math.max(0, current.moves[selected].t + 0.001 - current.offset); paint();
+  selected = Math.max(-1, Math.min(shown().length - 1, i)); player.pause();
+  player.currentTime = selected < 0 ? 0 : Math.max(0, shown()[selected].t + 0.001 - current.offset); paint();
 }
 function paint() {
   if (!current) return;
-  const t = selected >= 0 ? current.moves[selected].t : clock(), ms = current.moves;
+  const t = selected >= 0 ? shown()[selected].t : clock(), ms = shown();
   let s = from, turning;
   ms.forEach((m, i) => {
-    const p = (t - m.t) / 0.12 + 1; // animate the 0.12 s leading up to each turn
+    const p = (t - m.t) / (isRotation(m.move) ? 0.25 : 0.12) + 1; // animate the moment leading up to each turn
     if (p >= 1) s = apply(s, m.move); else if (p > 0 && !turning) turning = { move: m.move, progress: p };
     const e = $('moves').children[i];
     if (e) e.className = [i === selected ? 'now' : p >= 1 ? 'past' : '', m.guessed ? 'guess' : ''].join(' ');
   });
-  draw($('cube').getContext('2d'), s, turning);
+  draw($('cube').getContext('2d'), s, turning, tiltAt(t));
 }
 (function loop() { if (!$('review').hidden && !player.paused) { selected = -1; paint(); } requestAnimationFrame(loop); })();
 player.onseeked = paint;
-player.onseeking = () => { if (current && selected >= 0 && Math.abs(player.currentTime - Math.max(0, current.moves[selected].t - current.offset)) > 0.05) selected = -1; };
+player.onseeking = () => { if (current && selected >= 0 && Math.abs(player.currentTime - Math.max(0, shown()[selected].t - current.offset)) > 0.05) selected = -1; };
 
 async function change(fn) {
+  if (view !== 'saved') return;
   let typed = [];
   try { typed = parse($('edit').value); } catch (e) { $('summary').textContent = e.message; return; }
   const next = fn([...current.moves], typed);
@@ -309,14 +324,106 @@ $('remove').onclick = async () => {
   armed = 0; await store.remove(current.id); openReview();
 };
 
+// ---------- reader versions: run on this computer, in the local server ----------
+const VERSIONS = {
+  saved: ['Saved turns', 'The turns kept with this solve. You can edit them here.'],
+  step: ['Step by step', 'Turns a simulated cube along with yours: tries each possible turn, compares it with what the camera sees, keeps the best and carries on.'],
+  model: ['Trained model', 'A model trained on simulated cubes reads the colours, then a search works from the scramble and from the solved cube.'],
+  fit: ['3D fit', 'Fits a 3D cube to every frame, reads whichever pieces are visible, then searches from both ends.'],
+};
+let reading = false, stopping = false;
+const readings = () => ({ ...(current?.reading ? { fit: current.reading } : {}), ...current?.readings }); // `reading` is from an older page
+const heldTurns = new WeakMap(); // a reading's turns -> the same turns as the solver made them
+function held(solve, moves) {
+  if (!solve.seen || !moves.length) return moves;
+  if (!heldTurns.has(moves)) heldTurns.set(moves, asHeld(moves, solve.seen));
+  return heldTurns.get(moves);
+}
+const shown = () => (view === 'saved' ? current.moves : held(current, readings()[view]?.moves || []));
+let tilting = {};
+function tiltAt(t) { // how the real cube was tilted at that moment, if this list of turns says how it was held
+  const moves = shown(); if (!current.seen || !moves.length || (view === 'saved' && !current.held)) return;
+  if (tilting.moves !== moves || tilting.seen !== current.seen) tilting = { moves, seen: current.seen, at: tilts(moves, current.seen) };
+  return tilting.at(t);
+}
+/** Keeps how the cube was held. The saved turns change too, unless they were edited. */
+function keepSeen(solve, seen) {
+  solve.seen = seen;
+  if (!solve.held && JSON.stringify(solve.moves) === JSON.stringify(solve.detected.moves)) { solve.moves = asHeld(solve.moves, seen); solve.held = true; }
+}
+function showTabs() {
+  const all = readings(), r = all[view], ran = view !== 'saved' && r;
+  $('versions').replaceChildren(...Object.entries(VERSIONS).map(([id, [name]]) => {
+    const b = document.createElement('button'), s = document.createElement('small'), x = all[id]; b.textContent = name; b.className = id === view ? 'on' : ''; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', id === view); b.disabled = !current;
+    s.textContent = !current ? '' : id === 'saved' ? `${turnsIn(current.moves)} turns` : !x ? 'not run yet' : x.error ? 'failed' : !x.moves.length ? 'found nothing' : x.joined ? `✓ full solve, ${turnsIn(held(current, x.moves))} turns` : `${turnsIn(held(current, x.moves))} turns, with a gap`;
+    b.append(s); b.onclick = () => { view = id; selected = -1; refresh(); }; return b;
+  }));
+  $('about').textContent = VERSIONS[view][1] + (ran && r.took ? ` Took ${r.took} s.` : '') + (view === 'saved' ? '' : ' Some turns may be wrong.');
+  $('editing').hidden = view !== 'saved'; $('runOne').hidden = view === 'saved'; $('useThese').hidden = !(ran && r.moves?.length);
+  $('runOne').disabled = $('runAll').disabled = reading || !current; $('cancelRead').hidden = !reading; $('cancelRead').disabled = stopping;
+  const g = $('gap'); g.hidden = !ran || (r.joined && !r.error);
+  if (!g.hidden) g.textContent = r.error ? `This version failed: ${r.error}` : !r.moves.length ? 'This version could not find any turns in this video.' : `Not worked out: ${r.startTo.toFixed(1)} s to ${r.endFrom.toFixed(1)} s. The 3D cube is wrong after that gap, because turns are missing.`;
+}
+async function runVersions(ids) {
+  if (reading || !current) return;
+  const solve = current, note = t => { $('readerStatus').textContent = t; }, shift = m => ({ ...m, t: m.t + solve.offset }); reading = true; showTabs();
+  try {
+    note('Sending the video to the reader on this computer…');
+    const r = await fetch(`/reader?versions=${ids}`, { method: 'POST', headers: { 'X-Start-State': Array.from(from).join('') }, body: solve.video });
+    if (!r.ok) throw new Error(await r.text());
+    for (const have = new Set(); ;) {
+      await new Promise(ok => setTimeout(ok, 1000));
+      const j = await (await fetch('/reader')).json();
+      for (const [id, q] of Object.entries(j.results || {})) {
+        if (have.has(id) || q.took === undefined) continue;
+        have.add(id);
+        const { seen, ...rest } = q, done = q.error ? q : { ...rest, moves: q.moves.map(shift), start: q.start.map(shift), end: q.end.map(shift), startTo: q.startTo + solve.offset, endFrom: q.endFrom + solve.offset };
+        // Edits made while this was running must survive, so add the result to the newest copy.
+        const now = current?.id === solve.id ? current : (await store.all()).find(s => s.id === solve.id);
+        if (!now) throw new Error('that solve was deleted');
+        if (seen?.length) keepSeen(now, seen.map(shift));
+        now.readings = { ...now.readings, [id]: done }; await store.save(now);
+        if (now === current) { if (view === id || seen) { selected = -1; refresh(); } else showTabs(); }
+      }
+      if (j.error) throw new Error(j.error);
+      if (j.cancelled) { if (j.done) throw new Error('cancelled'); note('Cancelling…'); continue; }
+      if (j.done) break;
+      note(`${j.current ? VERSIONS[j.current][0] + ': ' : ''}${j.stage}… ${Math.floor(j.seconds / 60)}:${String(j.seconds % 60).padStart(2, '0')} so far. Keep this page open.`);
+    }
+    note('Finished.');
+  } catch (e) { note(e.message === 'cancelled' ? 'Cancelled. Versions that had finished are kept.' : `The reader stopped: ${e.message}`); } finally { reading = false; showTabs(); }
+}
+$('cancelRead').onclick = async () => {
+  stopping = true; showTabs(); $('readerStatus').textContent = 'Cancelling…';
+  try { await fetch('/reader', { method: 'DELETE' }); } catch (e) { $('readerStatus').textContent = `Could not cancel: ${e.message}`; } finally { stopping = false; showTabs(); }
+};
+/** A read goes on when the page is reloaded. Its result has no solve to go to any more, but it can be cancelled. */
+async function findLeftover() {
+  if (reading) return;
+  const ask = async () => { try { return await (await fetch('/reader')).json(); } catch { return { done: true }; } };
+  let j = await ask(); if (reading || j.done !== false) return;
+  reading = true; showTabs();
+  while (j.done === false) { $('readerStatus').textContent = j.cancelled ? 'Cancelling…' : 'A read from before this page was reloaded is still running. Cancel it to start another.'; await new Promise(ok => setTimeout(ok, 1000)); j = await ask(); }
+  reading = false; $('readerStatus').textContent = j.cancelled ? 'Cancelled.' : 'The earlier read has ended.'; showTabs();
+}
+$('runOne').onclick = () => runVersions([view]);
+$('runAll').onclick = () => runVersions(['step', 'model', 'fit']);
+$('useThese').onclick = async () => { // the saved turns may hold edits, so ask for a second click
+  if ($('useThese').dataset.armed !== view) { $('useThese').dataset.armed = view; $('useThese').textContent = 'Click again to replace your saved turns'; setTimeout(() => { delete $('useThese').dataset.armed; $('useThese').textContent = 'Use these turns'; }, 3000); return; }
+  current.moves = shown().map(m => ({ ...m })); current.held = !!current.seen; view = 'saved'; selected = -1; await store.save(current); refresh();
+};
+
 // ---------- wiring ----------
 function show(view) {
-  $('timer').hidden = view !== 'timer'; $('review').hidden = view !== 'review';
+  if (!$('learn').hidden && view !== 'learn') leaveLearn();
+  $('timer').hidden = view !== 'timer'; $('review').hidden = view !== 'review'; $('learn').hidden = view !== 'learn'; $('tabLearn').classList.toggle('on', view === 'learn');
   $('tabTimer').classList.toggle('on', view === 'timer'); $('tabReview').classList.toggle('on', view === 'review');
-  if (view === 'timer') player.pause();
+  if (view !== 'review') player.pause();
 }
+setUpLearn({ stream: () => stream, start: () => startCamera(), busy: on => { mode = on ? 'learning' : 'idle'; } });
+$('tabLearn').onclick = () => { if (mode === 'idle' && $('learn').hidden) { show('learn'); openLearn(); } };
 $('tabTimer').onclick = () => show('timer');
-$('tabReview').onclick = () => { if (mode === 'idle') openReview(current?.id); };
+$('tabReview').onclick = () => { if (mode === 'idle') { openReview(current?.id); findLeftover(); } };
 $('newScramble').onclick = newScramble;
 $('recheck').onclick = () => { check = new ScrambleCheck(moves0); start = check.state; showChecks(); };
 $('useCube').onclick = () => { // the camera read a valid cube, so track from what it really is
@@ -332,14 +439,15 @@ const press = () => { if (mode === 'solving') finish(); else if (mode === 'idle'
 $('go').onclick = press;
 document.addEventListener('keydown', e => {
   if (e.target.matches('input, select')) return;
-  if (!$('timer').hidden) {
+  if (!$('learn').hidden) learnKey(e);
+  else if (!$('timer').hidden) {
     if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) press(); }
     if (e.code === 'Escape' && mode === 'scanning') $('scan').click();
   } else if (current && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
     e.preventDefault();
-    const at = selected >= 0 ? selected : current.moves.findLastIndex(m => m.t <= clock());
+    const at = selected >= 0 ? selected : shown().findLastIndex(m => m.t <= clock());
     select(at + (e.code === 'ArrowRight' ? 1 : -1));
   }
 });
-document.addEventListener('keyup', e => { if (e.code === 'Space' && !$('timer').hidden && !e.target.matches('input, select')) e.preventDefault(); });
+document.addEventListener('keyup', e => { if (e.code === 'Space' && (!$('timer').hidden || !$('learn').hidden) && !e.target.matches('input, select')) e.preventDefault(); });
 newScramble();
