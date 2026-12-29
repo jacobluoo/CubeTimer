@@ -28,8 +28,29 @@ function showScramble(step = -1, wrong = null) {
   $('scramble').replaceChildren(...moves0.flatMap((m, i) => {
     const e = document.createElement('span'); e.textContent = m; e.className = i < step ? 'done' : i === step ? (wrong ? 'wrong' : 'next') : ''; return i ? [' ', e] : [e];
   }));
+  showNet(step, wrong);
+}
+/** The whole cube unfolded, as it should look now. A sticker that differs has a dot in the colour it has instead. */
+function showNet(step = -1, wrong = null) {
+  const following = step >= 0 && step < moves0.length, want = applyAll(solved(), following ? moves0.slice(0, step) : moves0);
+  let has = want;
+  if (step >= 0) { if (wrong) has = apply(want, wrong); }
+  else if (check?.result && !check.ok) has = check.faces.flatMap(f => f.seen);
+  const differs = want.some((c, i) => c !== has[i]);
+  $('net').replaceChildren(...[...FACES].map((name, f) => {
+    const face = document.createElement('div'); face.className = 'grid'; face.style.gridArea = name;
+    for (let i = f * 9; i < f * 9 + 9; i++) {
+      const e = document.createElement('i'); e.style.background = CSS[want[i]]; e.title = `Should be ${COLOUR_NAMES[want[i]]}`;
+      if (has[i] !== want[i]) { const dot = document.createElement('b'); dot.style.background = CSS[has[i]]; e.className = 'wrong'; e.title += `, is ${COLOUR_NAMES[has[i]]}`; e.append(dot); }
+      face.append(e);
+    }
+    return face;
+  }));
+  $('netNote').textContent = (following ? `How the cube should look after ${step} of ${moves0.length} turns.` : 'How the scrambled cube should look.')
+    + (differs ? ' Outlined stickers are wrong: the dot is the colour seen there.' : '');
 }
 function showChecks() {
+  showNet();
   const { seen, result, ok } = check;
   $('checks').replaceChildren(...CSS.map((c, i) => {
     const e = document.createElement('span'), r = check.faces[i];
