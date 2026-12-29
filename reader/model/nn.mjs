@@ -29,16 +29,35 @@ export function sample(f, W, H, x0, y0, side, size, out, at, { edge, lut } = {})
   }
 }
 
-export async function load(threads) {
+/** On the graphics card if that works and is quick enough, else on the processor. `batch`: crops per read(), always the same.
+ *  Also says which it was: { device: 'gpu' | 'cpu', ms: per frame, why: what was wrong with the graphics card }. */
+export async function loadFast(batch, { slow = 30, gpu = process.platform === 'win32' } = {}) {
+  const time = async net => { // the first runs prepare the card and can take a second
+    const f = new Uint8Array(320 * 320 * 4), planes = new Float32Array(batch * 3 * SIZE * SIZE), all = [];
+    for (let i = 0; i < 8; i++) { const t = performance.now(); await net.detect(f, 320, 320, null); await net.read(planes, batch); all.push(performance.now() - t); }
+    return Math.round(10 * all.slice(3).sort((a, b) => a - b)[2]) / 10;
+  };
+  let why = 'only tried on Windows';
+  if (gpu) try {
+    const net = await load(2, { batch }), ms = await time(net); if (ms <= slow) return { ...net, device: 'gpu', ms };
+    why = `too slow (${ms} ms per frame)`; await net.release();
+  } catch (e) { why = e.message; }
+  const net = await load(4); return { ...net, device: 'cpu', ms: await time(net), why };
+}
+
+/** batch: run on the graphics card, always with this many crops. Leaving the number open makes the card about four times slower. */
+export async function load(threads, { batch } = {}) {
   checkModels();
   const ort = (await import('onnxruntime-node')).default, opt = { intraOpNumThreads: threads, interOpNumThreads: 1 };
-  const [det, rd] = await Promise.all(FILES.map(f => ort.InferenceSession.create(path.join(DIR, f), opt)));
+  const on = n => (batch ? { ...opt, executionProviders: [{ name: 'dml', deviceId: 0 }], enableMemPattern: false, executionMode: 'sequential', logSeverityLevel: 3, freeDimensionOverrides: { batch: n } } : opt);
+  const [det, rd] = await Promise.all(FILES.map((f, i) => ort.InferenceSession.create(path.join(DIR, f), on(i ? batch : 1))));
   const look = async (f, W, H, x0, y0, side) => { // box in frame pixels, or null
     const d = new Float32Array(3 * DET * DET); sample(f, W, H, x0, y0, side, DET, d, 0);
     const r = await det.run({ image: new ort.Tensor('float32', d, [1, 3, DET, DET]) }), b = r.box.data, k = r.score.data[0];
     return k < 0.5 ? null : { x: x0 + b[0] * side, y: y0 + b[1] * side, w: (b[2] - b[0]) * side, h: (b[3] - b[1]) * side, score: k };
   };
   return {
+    release: () => Promise.all([det.release(), rd.release()]),
     /** Whole frame first, then a closer look when the cube is small there or was lost near `hint`. */
     async detect(f, W, H, hint) {
       const side = Math.max(W, H), a = await look(f, W, H, (W - side) / 2, (H - side) / 2, side), near = a || hint;

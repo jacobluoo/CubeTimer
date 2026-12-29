@@ -12,9 +12,18 @@ export function lab([r, gr, b]) {
   const z = g((0.0193 * r + 0.1192 * gr + 0.9505 * b) / 1.089);
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 }
+/** Webcams can make yellow look lime, which is then taken for green or white. No sticker is lime, so lime is made yellow again;
+ *  hues from 105 to 120 degrees change gradually and all other colours not at all. */
+export function trueYellow(r, g, b) {
+  const range = g - b; if (g < 70 || r >= g || r <= b || range < 0.2 * g) return [r, g, b];
+  const hue = 60 + 60 * (g - r) / range, much = Math.min(1, (hue - 60) / 2, (120 - hue) / 15), low = Math.min(b, 0.1 * g);
+  return [r + (g - r) * much, g, b + (low - b) * much];
+}
+/** The six colours in the form that classify() and the finders compare with. */
+export const references = colours => colours.map(c => lab(trueYellow(...c)));
 export const classify = (rgb, refs) => nearest(rgb, refs)[0];
 function nearest(rgb, refs) { // [colour, distance]
-  const p = lab(rgb);
+  const p = lab(trueYellow(...rgb));
   let best = 0, bd = Infinity;
   refs.forEach((q, i) => { // lightness counts for less: it is what shadows change
     const d = (0.35 * (p[0] - q[0])) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2;

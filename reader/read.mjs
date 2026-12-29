@@ -24,9 +24,11 @@ export const VERSIONS = ['step', 'model', 'fit'];
 let job = null;
 
 export async function runVersion(id, args) {
-  const r = await (await import(`./methods/${id}.mjs`)).default(args);
-  // Never call it a full solve unless the turns really solve this scramble.
-  if (r.joined && !isSolved(applyAll(Uint8Array.from(args.start), r.moves.map(m => m.move)))) throw new Error('the turns it found do not solve the scramble');
+  return checked(await (await import(`./methods/${id}.mjs`)).default(args), args.start);
+}
+/** Never call it a full solve unless the turns really solve this scramble. */
+export function checked(r, start) {
+  if (r.joined && !isSolved(applyAll(Uint8Array.from(start), r.moves.map(m => m.move)))) throw new Error('the turns it found do not solve the scramble');
   return r;
 }
 
@@ -56,7 +58,7 @@ export async function learned(req, res) {
   } catch (e) { return reply(500, { error: e.message }); }
 }
 
-const local = h => /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(h || '');
+export const local = h => /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(h || '');
 /** Stops the running job. Versions that had already finished keep their results. */
 async function cancel(mine) {
   mine.cancelled = true; mine.stage = 'Cancelling';
