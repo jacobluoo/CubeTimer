@@ -18,7 +18,7 @@ and lets you replay and correct them afterwards. It needs no smart cube.
 3. **Solve:** press Space to start, or just make the first turn. The clock stops when the camera sees the cube solved, or when you
    press Space again. After Space the camera looks for one more second, to note that the cube was solved; your time does not change.
 4. **Review:** watch the video beside a 3D cube, step through the turns, and fix any that are wrong.
-   If the turns solve the scramble, you also get cross / F2L / OLL / PLL times. The solve's scramble is
+   If the turns solve the scramble, they are split into [steps](#steps-of-a-solve) that you can jump to. The solve's scramble is
    shown at the top, so you can recreate it.
 
 You can also analyse an existing video of the displayed scramble. That path has not been tested yet.
@@ -52,9 +52,11 @@ video and a `.json` file; allow multiple downloads if the browser asks.
 
 | File | Job |
 |---|---|
-| `public/cube.js` | Cube model: turns, scrambles, solved check, CFOP stages |
+| `public/cube.js` | Cube model: turns, scrambles, solved check |
+| `public/steps.js` | Splits a solve into cross, pairs and last-layer algorithms, and names them |
 | `public/vision.js` | Finds cube faces in a frame and reads their colours |
 | `public/scan.js` | Learns the six colours by sorting all 54 pieces into groups of nine |
+| `public/cross.js` | Finds the shortest cross |
 | `public/check.js` | Compares the cube with the scramble and explains differences |
 | `public/decoder.js` | Works out the turns from the face readings |
 | `public/decoder.worker.js` | Runs the decoder in the background |
@@ -197,6 +199,34 @@ tab is open with this on, so switch it off if you need the graphics card for som
 stickers gave no false start. One face misread for a moment (glare, a finger) does not start the clock: two faces must show the
 turn. If only one face is in view, the clock starts about 2 s late. Counting from the first turn gives slightly shorter times than a competition timer, which starts
 when the hands leave it. The rules are in `reader/live/follow.mjs`.
+
+## Steps of a solve
+
+When the turns solve the scramble, Review groups them into Cross, F2L (one row per pair), OLL and PLL (one row per algorithm).
+Click a row's time to move the video and the cube to its start. Each row shows how long it took, its turns, and the pause before its
+first turn if that was 0.3 s or more. Turn times are approximate, so pauses are too.
+
+- **A step** starts when the one before it ends, so its time includes the pause. Rotations are not counted as turns.
+- **Pairs** end when one more slot is solved with the cross in place. Two solved by the same turn share a row.
+- **Last layer:** an algorithm ends when the first two layers are whole again, whichever algorithm you use. During PLL the top must also be
+  one colour again, so Y perm stays in one piece. An OLL algorithm that passes through whole layers halfway is shown as two.
+- **Turns that run together:** if one step ends with `R` and the next starts with `R`, the reader sees one `R2`. It is shown as an `R` in each
+  step. If they cancel (`R'` then `R`), nothing was recorded; both are shown crossed out and not counted.
+  If two turns on each side cancel (`U' R'` then `R U`), the split is not found.
+- **Names:** all 21 PLLs, and the OLLs on the Learn tab. Other OLLs just say "OLL".
+
+The rules are in `public/steps.js`.
+
+### Shorter crosses
+
+Under your cross, Review shows the shortest one of the same colour if yours took more turns, and how to hold the cube for it. **Try it** shows it on the 3D cube; ← → step through it.
+
+- It is written for the way you held the cube when you began. If your cross was not on the bottom then, a rotation comes first.
+- There are often several shortest crosses. The one shown is the easiest to turn by a simple rule: it avoids `B`, `D` and half turns.
+- It is for the colour you solved, and looks at the cross only, not at how easy the first pair is afterwards.
+- A half turn counts as one turn. So does a slice such as `M` in your own count, but suggestions never use slices.
+
+It is worked out in the browser by `public/cross.js`, which knows how far every possible cross is from solved.
 
 ## Reader versions
 
