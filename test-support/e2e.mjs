@@ -73,8 +73,12 @@ try {
   await until(`!document.getElementById('go').disabled`, 10);
   console.log('scramble check: all 6 faces recognised'); await shot('timer.png');
   const esc = await run(`const $ = i => document.getElementById(i), w = ms => new Promise(r => setTimeout(r, ms)); $('go').click(); await w(700); const a = $('go').textContent; document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true })); await w(300); return [a, $('go').textContent, $('clock').textContent, (await (await import('/store.js')).all()).length].join(' | ')`);
-  console.log('Esc during a solve:', esc); if (esc !== 'Stop (Space) | Start solve (Space) | 0.00 | 0') failed = true;
-  await run(`document.getElementById('go').click(); sim.began = performance.now();`);
+  console.log('Esc during a solve:', esc); if (esc !== 'Stop (Space) | Hold to start (Space) | 0.00 | 0') failed = true;
+  const held = await run(`const $ = i => document.getElementById(i), w = ms => new Promise(r => setTimeout(r, ms)), key = (type, code = 'Space') => document.body.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true })), now = () => ($('clock').className || '-') + ' ' + $('go').textContent, out = [];
+    key('keydown'); await w(200); out.push(now()); key('keyup'); await w(200); out.push(now()); // too short
+    key('keydown'); await w(700); key('keydown', 'Escape'); key('keyup'); await w(200); out.push(now()); // called off
+    key('keydown'); await w(2000); out.push(now()); key('keyup'); sim.began = performance.now(); await w(100); out.push(now()); return out.join(' | ')`);
+  console.log('holding Space:', held); if (held !== 'holding Keep holding… | - Hold to start (Space) | - Hold to start (Space) | ready Let go to start | - Stop (Space)') failed = true;
   } else {
     await run('sim.began = performance.now()'); await new Promise(r => setTimeout(r, 7000)); await shot('hands-scramble.png'); console.log('while scrambling:', await run("return document.getElementById('verdict').textContent"));
     await until(`document.getElementById('status').textContent.startsWith('Ready.')`, 20); await shot('hands-ready.png'); await until(`document.getElementById('status').textContent.startsWith('Solving')`, 12);

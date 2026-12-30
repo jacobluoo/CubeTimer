@@ -15,7 +15,7 @@ and lets you replay and correct them afterwards. It needs no smart cube.
    and checks the scramble. If it doesn't match, the app tries to say why: a wrong turn, a wrong
    starting position, or misread colours.
    With [hands-free](#hands-free) timing you can skip this step.
-3. **Solve:** press Space to start, or just make the first turn. The clock stops when the camera sees the cube solved, or when you
+3. **Solve:** hold Space and let go to start (see [Starting by hand](#starting-by-hand)), or just make the first turn. The clock stops when the camera sees the cube solved, or when you
    press Space again. After Space the camera looks for one more second, to note that the cube was solved; your time does not change.
 4. **Review:** watch the video beside a 3D cube, step through the turns, and fix any that are wrong.
    If the turns solve the scramble, they are split into [steps](#steps-of-a-solve) that you can jump to. The solve's scramble is
@@ -192,13 +192,23 @@ On by default when the model files are in place; switch it off with the checkbox
 3. The clock starts on your first face turn. If you open with a middle layer (`M`, `E`, `S`), it starts on the next face turn, but counts from the middle layer. It appears a moment late, but counts from when the turn began.
 4. It stops when the cube is solved. If it noticed late, the time is set back to the first frame that shows the solved cube.
 
-**Esc** cancels a solve that started too early. **Space** still starts and stops by hand. The model runs all the time while the Timer
+**Esc** cancels a solve that started too early. **Space** still [starts and stops by hand](#starting-by-hand). The model runs all the time while the Timer
 tab is open with this on, so switch it off if you need the graphics card for something else.
 
 **Tested on simulated cubes only.** In the page test the saved time was within 0.1 s. Ten simulated minutes of inspection with misread
 stickers gave no false start. One face misread for a moment (glare, a finger) does not start the clock: two faces must show the
 turn. If only one face is in view, the clock starts about 2 s late. Counting from the first turn gives slightly shorter times than a competition timer, which starts
 when the hands leave it. The rules are in `reader/live/follow.mjs`.
+
+## Starting by hand
+
+This works like a competition timer (Stackmat). Hold Space, or the button under the clock:
+
+1. The clock turns **red**. Let go now and nothing starts.
+2. After 0.55 s it turns **green**. Keep holding for as long as you like.
+3. The clock starts when you **let go**, and stops the moment you **press** Space again.
+
+Esc while holding calls it off. There is no 15 s inspection countdown.
 
 ## Steps of a solve
 

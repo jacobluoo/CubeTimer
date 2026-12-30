@@ -253,7 +253,7 @@ function endScan() {
   refs = references(colours);
   if (check.ok) localStorage.setItem('scannedColours', JSON.stringify(colours)); // only keep colours known to be right
   showChecks();
-  say(check.ok ? 'Colours learned and scramble confirmed. Press Space to start.' : 'Scan finished, but it does not match the scramble. See the check on the right. When it is fixed, scan again or press Check again.');
+  say(check.ok ? 'Colours learned and scramble confirmed. Hold Space, then let go to start.' : 'Scan finished, but it does not match the scramble. See the check on the right. When it is fixed, scan again or press Check again.');
 }
 
 // ---------- solve ----------
@@ -267,14 +267,17 @@ function begin() {
   stopFollow(); const now = performance.now();
   solving({ ...newRecorder(), t0: now, began: now, live: liveReady ? followLive(start) : undefined });
 }
+const START = 'Hold to start (Space)';
+function dropHold() { clearTimeout(hold?.timer); hold = null; $('clock').className = ''; }
 function solving(how) {
+  dropHold(); // the first turn can start the clock while Space is held
   rec = { sightings: [], watch: solvedWatcher(), scramble: moves0, start, ...how }; mode = 'solving';
   if (rec.live) { showFaces([]); $('sight').textContent = ''; }
   $('go').textContent = 'Stop (Space)'; $('scan').disabled = $('newScramble').disabled = $('file').disabled = $('device').disabled = true;
   say(check.ok ? `Solving. The clock stops when the camera sees the cube solved, or press Space.${rec.armed ? ' Started too early? Press Esc.' : ''}` : 'Solving. The scramble was not confirmed, so tracking may be wrong.');
 }
 function idleAgain() {
-  mode = 'idle'; $('go').textContent = 'Start solve (Space)';
+  mode = 'idle'; $('go').textContent = START;
   $('go').disabled = $('scan').disabled = !stream; $('newScramble').disabled = $('file').disabled = $('device').disabled = false;
 }
 function cancelSolve() {
@@ -579,22 +582,42 @@ $('useCube').onclick = () => { // the camera read a valid cube, so track from wh
   $('verdict').textContent = '✓ Using your cube as it is. Ready to solve!';
 };
 $('handsFree').checked = localStorage.getItem('handsFree') !== 'off';
-$('handsFree').onchange = e => { localStorage.setItem('handsFree', e.target.checked ? 'on' : 'off'); e.target.blur(); if (!e.target.checked) { stopFollow(); showChecks(); say('Hands-free is off. Press Space to start and stop.'); } };
+$('handsFree').onchange = e => { localStorage.setItem('handsFree', e.target.checked ? 'on' : 'off'); e.target.blur(); if (!e.target.checked) { stopFollow(); showChecks(); say('Hands-free is off. Hold Space and let go to start, press it to stop.'); } };
 $('sure').value = localStorage.getItem('sure') in SURE ? localStorage.getItem('sure') : 'normal';
 $('sure').onchange = e => { localStorage.setItem('sure', e.target.value); e.target.blur(); stopFollow(); };
 $('startCam').onclick = () => startCamera();
 $('device').onchange = e => startCamera(e.target.value);
 $('scan').onclick = () => { if (mode === 'scanning') { stopScan(); showChecks(); say('Scan cancelled.'); } else if (mode === 'idle') beginScan(); };
 $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) analyseFile(f); };
-const press = () => { if (mode === 'solving') finish(); else if (mode === 'idle' && stream) begin(); };
-$('go').onclick = press;
+// Like a competition timer: hold until it is ready, for as long as you like, and the clock starts when you let go. A press stops it.
+const HOLD = 550; // milliseconds before it is ready, as on a Stackmat
+let hold = null; // { ready, timer, was: what the clock showed }
+function press() {
+  if (mode === 'solving') { finish(); return; }
+  if (mode !== 'idle' || !stream || hold) return;
+  const mine = hold = { ready: false, was: $('clock').textContent };
+  mine.timer = setTimeout(() => { mine.ready = true; $('clock').className = 'ready'; $('go').textContent = 'Let go to start'; }, HOLD);
+  $('clock').textContent = '0.00'; $('clock').className = 'holding'; $('go').textContent = 'Keep holding…';
+}
+function letGo(start = true) {
+  if (!hold) return;
+  const { ready, was } = hold; dropHold();
+  if (start && ready && mode === 'idle' && !$('timer').hidden) { begin(); return; }
+  $('clock').textContent = was; $('go').textContent = START;
+  if (start && !ready) say('Let go too early. Hold until the clock turns green, then let go to start.');
+}
+$('go').onpointerdown = e => { if (e.button) return; $('go').setPointerCapture(e.pointerId); press(); };
+$('go').onpointerup = () => letGo(); $('go').onpointercancel = () => letGo(false);
+$('go').onclick = e => { if (e.detail) return; if (mode === 'solving') finish(); else if (mode === 'idle' && stream) begin(); }; // Enter and screen readers cannot hold
+window.addEventListener('blur', () => letGo(false));
+document.addEventListener('keyup', e => { if (e.code === 'Space') letGo(); });
 document.addEventListener('keydown', e => {
   if (e.target.matches('input, select')) return;
   if (!$('learn').hidden) learnKey(e);
   else if (!$('timer').hidden) {
     if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) press(); }
     if (e.code === 'Escape' && mode === 'scanning') $('scan').click();
-    if (e.code === 'Escape' && mode === 'solving') cancelSolve();
+    if (e.code === 'Escape') { if (hold) letGo(false); else if (mode === 'solving') cancelSolve(); }
   } else if (current && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
     e.preventDefault();
     if (trying) { trying.go(trying.done + (e.code === 'ArrowRight' ? 1 : -1)); return; }
