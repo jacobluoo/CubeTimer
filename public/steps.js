@@ -2,6 +2,7 @@
 // It looks at what is solved after each turn, not at which turns were made, so any algorithm works. Lists only give names.
 import { FACE_MOVES, NORMALS, STICKERS, apply, applyAll, isSolved, parse, solved } from './cube.js';
 import { ALGS } from './algs.js';
+import { OLLS } from './olls.js';
 
 // ---------- what is solved, for a cross on each of the six faces ----------
 const all = STICKERS.map((_, i) => i), dot = (a, b) => a.reduce((t, v, k) => t + v * b[k], 0);
@@ -24,7 +25,8 @@ const topDone = (s, colour) => right(s, parts[faceOf(s, colour)].top);
 
 // ---------- names ----------
 const SPINS = [[], ['x'], ["x'"], ['x2'], ['z'], ["z'"]], AUF = [[], ['U'], ['U2'], ["U'"]], Y = [[], ['y'], ['y2'], ["y'"]];
-const crossDown = (s, colour) => SPINS.map(m => applyAll(s, m)).find(t => t[31] === colour);
+/** The same state, held with the cross at the bottom. */
+export const crossDown = (s, colour) => SPINS.map(m => applyAll(s, m)).find(t => t[31] === colour);
 /** What turns do to the last layer, the same from every side and with any turn of the top before or after. face: where the cross is. */
 function effect(moves, face = 3) {
   const hold = SPINS.find(m => faceOf(applyAll(solved(), m), 3) === face);
@@ -62,11 +64,16 @@ const ollNames = new Map(turning.map(a => [effect(a.moves), a.name]));
 const cornerNames = new Map(turning.filter(a => !EDGES.includes(a.name)).map(a => [pattern(before(a), 3), a.name]));
 const edgeNames = new Map(turning.filter(a => EDGES.includes(a.name)).map(a => [pattern(before(a), 3, isEdge), a.name]));
 
+const cases = new Map(Object.entries(OLLS).map(([n, text]) => [pattern(applyAll(solved(), undo(parse(text))), 3), n]));
+/** The usual number of the OLL to do, from any hold with the cross on the bottom, or undefined. */
+export const ollCase = state => cases.get(pattern(state, state[31]));
+export const topSolved = state => pairs(state, state[31]) === 4 && topDone(state, state[31]);
+
 function ollName(a, b, moves, colour) {
   const known = ollNames.get(effect(moves, faceOf(a, colour))) || (topDone(b, colour) && cornerNames.get(pattern(a, colour)));
   if (known) return known;
   const was = pattern(a, colour, isEdge), is = pattern(b, colour, isEdge), flat = pattern(solved(), 3, isEdge);
-  return (!topDone(b, colour) && was !== flat && is === flat && edgeNames.get(was)) || 'OLL';
+  return (!topDone(b, colour) && was !== flat && is === flat && edgeNames.get(was)) || (topDone(b, colour) && cases.has(pattern(a, colour)) ? `OLL ${cases.get(pattern(a, colour))}` : 'OLL');
 }
 
 // ---------- the steps ----------

@@ -10,6 +10,7 @@ import { learnKey, leaveLearn, openLearn, setUpLearn } from './learn.js';
 import { isRotation, tilts } from './held.js';
 import { steps } from './steps.js';
 import { crossHint } from './cross.js';
+import { ollHint, pairHint, pairsSolved, pllHint, stateBefore } from './suggest.js';
 
 const $ = id => document.getElementById(id);
 const CSS = ['#f4f4f4', '#e0414f', '#25b564', '#f5d90a', '#ff8a35', '#4b86ee'];
@@ -417,7 +418,7 @@ function refresh() {
   });
   paint();
 }
-const sideText = () => (trying ? `The cube shows the suggested ${trying.colour} cross, after ${trying.done} of ${trying.moves.length} turns, with ${trying.hold}. ← → to step. Click one of your own turns or times to go back.`
+const sideText = () => (trying ? `The cube shows a suggestion (${trying.title}), after ${trying.done} of ${trying.moves.length}, starting with ${trying.hold}. ← → to step. Click one of your own turns or times to go back.`
   : !current.seen ? 'The cube is shown with white on top and green in front. Only the trained model can tell how you held it.'
     : !current.held ? 'Your edited turns are kept as you wrote them, so this cube starts with white on top and green in front.'
       : 'The cube is shown from your side and tilts the way yours did. Dashed x, y and z are whole-cube rotations, not turns.');
@@ -431,26 +432,40 @@ function showSteps(list, button) {
   const size = own => { const a = own[0].from, b = own.at(-1).to, n = turnsIn(own.flatMap(s => s.turns).filter(m => !m.unseen)); return `${(at(b) - at(a)).toFixed(2)} s · ${n} turn${n === 1 ? '' : 's'}`; };
   $('moves').replaceChildren(...['Cross', 'F2L', 'OLL', 'PLL'].map(phase => {
     const own = list.filter(s => s.phase === phase); if (!own.length) return '';
-    return make('div', 'phase', make('h3', '', phase, make('small', '', size(own))), ...own.map(step => {
+    return make('div', 'phase', make('h3', '', phase, make('small', '', size(own))), ...own.flatMap(step => {
       const { name, from: a, to: b, turns } = step, start = at(a), first = turns.find(m => !m.unseen && !isRotation(m.move)), pause = first ? ms[first.i].t - start : 0;
       const shown = turns.map(m => { if (!m.unseen) return button(m.i, m.move); const e = make('span', 'unseen', m.move); e.title = 'Cancels with the same turn in the other step, so it was not recorded'; return e; });
       const jump = make('button', 'jump', `▶ ${start.toFixed(1)}`); jump.title = `Jump to the start of: ${name}`; jump.onclick = () => jumpTo(start);
-      const row = make('div', 'step', jump, make('b', '', phase === 'Cross' ? capital(`${COLOUR_NAMES[step.colour]} ${name.toLowerCase()}`) : name), make('div', 'moves', ...shown), make('small', '', !turns.length ? '' : size([step]) + (pause >= 0.3 ? ` · ${pause.toFixed(1)} s pause` : '')));
-      stepRows.push({ row, from: a, to: b, start, end: at(b) }); return row;
-    }), ...(phase === 'Cross' ? [showCross(own[0], make)] : []));
+      const row = make('div', 'step', jump, make('b', '', phase === 'Cross' ? capital(`${COLOUR_NAMES[step.colour]} ${name.toLowerCase()}`) : name, ...(phase === 'F2L' ? [make('small', '', pairsSolved(stateBefore(from, list, step), step).map(pairName).join(', '))] : [])), make('div', 'moves', ...shown), make('small', '', !turns.length ? '' : size([step]) + (pause >= 0.3 ? ` · ${pause.toFixed(1)} s pause` : '')));
+      stepRows.push({ row, from: a, to: b, start, end: at(b) }); return phase === 'Cross' || phase === 'F2L' ? [row, suggest(list, [step], make)] : [row];
+    }), ...(phase === 'OLL' || phase === 'PLL' ? [suggest(list, own, make)] : []));
   }));
 }
 const capital = text => text[0].toUpperCase() + text.slice(1);
-/** The shortest cross, under your own. Its turns can be tried on the cube. */
-function showCross(step, make) {
-  const hint = crossHint(from, step); if (!hint) return '';
-  const { spin, state, moves, used } = hint, more = used - moves.length, colour = COLOUR_NAMES[step.colour], hold = `${colour} on the bottom, ${COLOUR_NAMES[state[22]]} in front`, turns = n => `${n} turn${n === 1 ? '' : 's'}`;
-  if (more <= 0) return make('p', 'hint', `Your ${colour} cross was as short as it can be.`);
+const turnsText = n => `${n} turn${n === 1 ? '' : 's'}`, pairName = colours => `${colours.map(c => COLOUR_NAMES[c]).join('-')} pair`;
+/** What could have been better, under your own steps: the row for one step (or a whole phase), or ''. */
+function suggest(list, own, make) {
+  const step = own[0], before = stateBefore(from, list, step);
+  if (step.phase === 'Cross') {
+    const hint = crossHint(from, step), colour = COLOUR_NAMES[step.colour]; if (!hint) return '';
+    const more = hint.used - hint.moves.length; if (more <= 0) return make('p', 'hint', `Your ${colour} cross was as short as it can be.`);
+    return showHint({ ...hint, spin: hint.spin ? [hint.spin] : [], title: `Shortest ${colour} cross`, note: `you used ${more} more${step.name === 'Cross' ? '' : ', but also solved a pair'}` }, make);
+  }
+  if (step.phase === 'F2L') {
+    const hint = pairHint(before, step); if (!hint) return '';
+    const other = hint.kind === 'other pair'; return showHint({ ...hint, title: `${other ? 'Easier first' : 'Shorter'}: ${pairName(hint.colours)}`, note: `you used ${hint.used}${other ? ' on yours' : ''}` }, make);
+  }
+  const hint = (step.phase === 'OLL' ? ollHint : pllHint)(before, own); if (!hint) return '';
+  return showHint({ ...hint, title: `${hint.kind === 'one' ? 'In one' : 'Shorter'}: ${hint.name}`, note: `you used ${hint.used}${hint.kind === 'one' ? ` in ${hint.algorithms} algorithms` : ''}` }, make);
+}
+/** A suggestion whose turns can be tried on the cube. state: the cube after `spin`, which is how to hold it first. */
+function showHint({ title, spin, state, moves, note }, make) {
+  const hold = `${COLOUR_NAMES[state[31]]} on the bottom, ${COLOUR_NAMES[state[22]]} in front`;
   const buttons = moves.map((m, i) => { const b = make('button', '', m); b.onclick = () => tryOut(i + 1); return b; });
-  const tryOut = done => { trying = { state, moves, buttons, colour, hold, done: Math.max(0, Math.min(moves.length, done)), go: tryOut }; selected = -1; player.pause(); paint(); };
-  const show = make('button', 'jump', 'Try it'); show.title = 'Show this cross on the cube, from the start'; show.onclick = () => tryOut(0);
-  return make('div', 'step hint', show, make('b', '', `Shortest ${colour} cross`), make('div', 'moves', ...(spin ? [make('span', 'spin', spin)] : []), ...buttons),
-    make('small', '', `${turns(moves.length)} · you used ${more} more${step.name === 'Cross' ? '' : ', but also solved a pair'}`), make('small', 'hold', `${spin ? `After ${spin}, hold` : 'Hold'} it with ${hold}.`));
+  const tryOut = done => { trying = { state, moves, buttons, title, hold, done: Math.max(0, Math.min(moves.length, done)), go: tryOut }; selected = -1; player.pause(); paint(); };
+  const show = make('button', 'jump', 'Try it'); show.title = 'Show this on the cube, from the start'; show.onclick = () => tryOut(0);
+  return make('div', 'step hint', show, make('b', '', title), make('div', 'moves', ...spin.map(m => make('span', 'spin', m)), ...buttons),
+    make('small', '', `${turnsText(turnsIn(moves.map(move => ({ move }))))} · ${note}`), make('small', 'hold', `${spin.length ? `After ${spin.join(' ')}, hold` : 'Hold'} it with ${hold}.`));
 }
 function jumpTo(t) {
   trying = null; selected = -1; jumped = Math.max(0, t + 0.001 - current.offset); player.pause();

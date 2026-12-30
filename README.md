@@ -57,6 +57,7 @@ video and a `.json` file; allow multiple downloads if the browser asks.
 | `public/vision.js` | Finds cube faces in a frame and reads their colours |
 | `public/scan.js` | Learns the six colours by sorting all 54 pieces into groups of nine |
 | `public/cross.js` | Finds the shortest cross |
+| `public/suggest.js`, `public/olls.js` | Suggests shorter pairs and one-algorithm OLLs and PLLs |
 | `public/check.js` | Compares the cube with the scramble and explains differences |
 | `public/decoder.js` | Works out the turns from the face readings |
 | `public/decoder.worker.js` | Runs the decoder in the background |
@@ -223,9 +224,25 @@ first turn if that was 0.3 s or more. Turn times are approximate, so pauses are 
 - **Turns that run together:** if one step ends with `R` and the next starts with `R`, the reader sees one `R2`. It is shown as an `R` in each
   step. If they cancel (`R'` then `R`), nothing was recorded; both are shown crossed out and not counted.
   If two turns on each side cancel (`U' R'` then `R U`), the split is not found.
-- **Names:** all 21 PLLs, and the OLLs on the Learn tab. Other OLLs just say "OLL".
+- **Names:** all 21 PLLs, and the OLLs on the Learn tab. Other OLLs done in one algorithm get their number.
 
 The rules are in `public/steps.js`.
+
+### Suggestions
+
+Green rows under your steps show what could have been better. **Try it** shows a suggestion on the 3D cube; ← → step through it. No row
+means nothing clearly better was found.
+
+| Step | Suggestion |
+|---|---|
+| Cross | The shortest one (see below) |
+| Pair | **Shorter:** the same pair in fewer turns. **Easier first:** a different pair that needs at least two turns fewer than yours could |
+| OLL, PLL | **In one:** the one algorithm that does it when you used several. **Shorter:** a usual algorithm that saves two turns or more |
+
+- **Pairs** are put together from the inserts people use (`R U R'`, `R' F R F'` and so on), not from every possible turn, so a shorter but
+  awkward way can exist. Solved pairs and the cross always stay whole. Turns count first, then how easy they are; a `y` is not counted.
+- **Easier first** looks at one pair at a time, not at what it does to the pairs after it.
+- **OLL** numbers are the usual ones, 1 to 57 (`public/olls.js`). Which algorithm feels fastest is personal: these are common choices.
 
 ### Shorter crosses
 
