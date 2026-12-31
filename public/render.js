@@ -29,13 +29,16 @@ export function quads(state, view, turning) {
 }
 
 const PAINT = ['#f4f4f4', '#c8202f', '#12a150', '#f5d90a', '#ff7a1a', '#1457c8'];
-export function draw(ctx, state, turning, tilt) {
+export const USUAL_LOOK = { yaw: -0.6, pitch: 0.5 };
+/** Where you look from after dragging by dx, dy (in cube-picture widths): the near side follows the pointer, up to straight above or below. */
+export const dragLook = ({ yaw, pitch }, dx, dy) => ({ yaw: yaw + dx * Math.PI, pitch: Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch + dy * Math.PI)) });
+export function draw(ctx, state, turning, tilt, look = USUAL_LOOK) {
   const { width: w, height: h } = ctx.canvas;
   ctx.clearRect(0, 0, w, h);
   const poly = (pts, fill) => {
     ctx.beginPath(); pts.forEach(p => ctx.lineTo(p[0], p[1])); ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
   };
-  for (const q of quads(state, { yaw: -0.6, pitch: 0.5, scale: Math.min(w, h) / 5.4, cx: w / 2, cy: h / 2, tilt }, turning)) {
+  for (const q of quads(state, { ...look, scale: Math.min(w, h) / 5.4, cx: w / 2, cy: h / 2, tilt }, turning)) {
     poly(q.base, '#111'); poly(q.top, PAINT[q.colour]);
   }
 }

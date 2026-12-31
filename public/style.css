@@ -34,7 +34,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .step .jump { font-variant-numeric: tabular-nums; color: #7db1ff; padding: 5px 8px; } .step .moves { margin: 0; } .step.hint { color: #86efac; } .step.hint small { color: inherit; } .step.hint .hold { grid-column: 3 / -1; text-align: left; margin-top: -8px; color: #a3a9b5; } p.hint { color: #86efac; margin: 4px 6px; font-size: .9rem; } .step .spin { font-family: ui-monospace, monospace; padding: 6px 9px; color: #a3a9b5; }
 .step b small { display: block; font-weight: 400; } .step .unseen { font-family: ui-monospace, monospace; padding: 6px 4px; color: #a3a9b5; opacity: .6; text-decoration: line-through; } .step > small { text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) { .step { grid-template-columns: 84px 1fr; } .step .moves, .step > small, .step.hint .hold { grid-column: 1 / -1; text-align: left; } }
-#cube { width: 100%; max-width: 340px; } table { width: 100%; border-collapse: collapse; } td, th { text-align: right; padding: 4px; } td:first-child, th:first-child { text-align: left; }
+#cube { display: block; width: 100%; max-width: 340px; touch-action: none; user-select: none; cursor: grab; } #cube.held { cursor: grabbing; } table { width: 100%; border-collapse: collapse; } td, th { text-align: right; padding: 4px; } td:first-child, th:first-child { text-align: left; }
 #scanBox { display: flex; gap: 14px; align-items: center; background: #1d3a6b; border-radius: 10px; padding: 12px; margin-bottom: 10px; font-size: 1.15rem; } #scanSwatch { width: 44px; height: 44px; border-radius: 8px; flex: none; }
 
 .moves [data-spin="true"] { border-style: dashed; color: #a3a9b5; } #side { color: #a3a9b5; font-size: .9rem; margin: 4px 0 10px; }

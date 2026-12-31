@@ -2,7 +2,7 @@ import { FACES, solved, applyAll, apply, parse, scramble, isSolved } from './cub
 import { COLOUR_NAMES, DEFAULT_COLOURS, createFinder, references } from './vision.js';
 import { ScrambleCheck } from './check.js';
 import { Scan, coloursAfter, sortColours } from './scan.js';
-import { draw } from './render.js';
+import { draw, dragLook, USUAL_LOOK } from './render.js';
 import * as store from './store.js';
 import { modelTurns, takeModel } from './turns.js';
 import { cubeFinder, dropLive, endTime, grab, inside, liveSolve, onScreen, OUTDATED, warm } from './live.js';
@@ -388,7 +388,7 @@ async function openReview(id) {
   for (const b of ['export', 'remove', 'insert', 'replace', 'erase', 'setAll']) $(b).disabled = !current;
   $('solveScrambleBox').hidden = !current;
   if (url) URL.revokeObjectURL(url);
-  if (!current) { url = null; player.removeAttribute('src'); showReader(); $('summary').textContent = 'No solves yet.'; $('moves').replaceChildren(); draw($('cube').getContext('2d'), solved()); return; }
+  if (!current) { url = null; player.removeAttribute('src'); showReader(); $('summary').textContent = 'No solves yet.'; $('moves').replaceChildren(); paint(); return; }
   $('solves').value = current.id; from = current.startState || applyAll(solved(), parse(current.scramble)); selected = -1; jumped = trying = null;
   // Solves from before the model's turns were used by themselves.
   const old = current.readings?.model;
@@ -476,8 +476,9 @@ function select(i) {
   selected = Math.max(-1, Math.min(current.moves.length - 1, i)); player.pause();
   player.currentTime = spot(); paint();
 }
+let eyes = USUAL_LOOK; // where you look at the cube from; dragging it changes this
 function paint() {
-  if (!current) return;
+  if (!current) return draw($('cube').getContext('2d'), solved(), null, null, eyes);
   $('side').textContent = sideText();
   for (const b of document.querySelectorAll('#moves .hint .moves button')) { const i = trying ? trying.buttons.indexOf(b) : -1; b.className = i < 0 || i >= trying.done ? '' : i === trying.done - 1 ? 'now' : 'past'; }
   const t = selected >= 0 ? current.moves[selected].t : clock(), ms = current.moves;
@@ -488,8 +489,13 @@ function paint() {
     for (const e of turnButtons[i] || []) e.className = [i === selected ? 'now' : p >= 1 ? 'past' : '', m.guessed ? 'guess' : ''].join(' ');
   });
   for (const r of stepRows) r.row.classList.toggle('here', selected >= 0 ? selected + 0.5 >= r.from && selected + 0.5 < r.to : t >= r.start && t < r.end);
-  if (trying) draw($('cube').getContext('2d'), applyAll(trying.state, trying.moves.slice(0, trying.done))); else draw($('cube').getContext('2d'), s, turning, tiltAt(t));
+  if (trying) draw($('cube').getContext('2d'), applyAll(trying.state, trying.moves.slice(0, trying.done)), null, null, eyes); else draw($('cube').getContext('2d'), s, turning, tiltAt(t), eyes);
 }
+let grabbed; // the pointer's last place while dragging the cube
+$('cube').onpointerdown = e => { if (e.button || !e.isPrimary) return; grabbed = e; $('cube').setPointerCapture(e.pointerId); $('cube').classList.add('held'); };
+$('cube').onpointermove = e => { if (!e.isPrimary || !$('cube').hasPointerCapture(e.pointerId)) return; const w = $('cube').clientWidth; eyes = dragLook(eyes, (e.clientX - grabbed.clientX) / w, (e.clientY - grabbed.clientY) / w); grabbed = e; paint(); };
+$('cube').onlostpointercapture = () => $('cube').classList.remove('held');
+$('cube').ondblclick = () => { eyes = USUAL_LOOK; paint(); };
 (function loop() { if (!$('review').hidden && !player.paused) { selected = -1; trying = null; paint(); } requestAnimationFrame(loop); })();
 player.onseeked = paint;
 player.onseeking = () => { trying = null; if (!player.ontimeupdate && current && selected >= 0 && Math.abs(player.currentTime - Math.max(0, current.moves[selected].t - current.offset)) > 0.05) selected = -1; };

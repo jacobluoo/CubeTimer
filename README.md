@@ -17,7 +17,7 @@ and lets you replay and correct them afterwards. It needs no smart cube.
    With [hands-free](#hands-free) timing you can skip this step.
 3. **Solve:** hold Space and let go to start (see [Starting by hand](#starting-by-hand)), or just make the first turn. The clock stops when the camera sees the cube solved, or when you
    press Space again. After Space the camera looks for one more second, to note that the cube was solved; your time does not change.
-4. **Review:** watch the video beside a 3D cube, step through the turns, and fix any that are wrong.
+4. **Review:** watch the video beside a 3D cube, step through the turns, and fix any that are wrong. Drag the cube to look around it; double-click to reset.
    If the turns solve the scramble, they are split into [steps](#steps-of-a-solve) that you can jump to. The solve's scramble is
    shown at the top, so you can recreate it.
 
